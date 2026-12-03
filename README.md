@@ -7,19 +7,19 @@
 Bring your favorite images and original 4K videos into Codex.<br>
 Import, preview, and apply inside Codex on macOS and Windows, or use the standalone apps.
 
-[![macOS](https://img.shields.io/badge/macOS-1.9.14-dceda0?style=flat-square)](https://github.com/timmyc07/Xskin/releases/tag/v1.9.14)
+[![macOS](https://img.shields.io/badge/macOS-1.9.15-dceda0?style=flat-square)](https://github.com/timmyc07/Xskin/releases/tag/v1.9.15)
 [![Windows](https://img.shields.io/badge/Windows-1.9.14-dceda0?style=flat-square)](https://github.com/timmyc07/Xskin/releases/tag/windows-v1.9.14)
 ![macOS 13+](https://img.shields.io/badge/macOS-13%2B-202420?style=flat-square&logo=apple&logoColor=white)
 ![Apple Silicon](https://img.shields.io/badge/Apple_Silicon-arm64-202420?style=flat-square)
 [![MIT License](https://img.shields.io/badge/license-MIT-202420?style=flat-square)](macos/LICENSE)
 
-**[Windows standalone](https://github.com/timmyc07/Xskin/releases/download/windows-v1.9.14/Xskin-1.9.14-windows-x64.zip)** · **[Windows Codex plugin](https://github.com/timmyc07/Xskin/releases/download/windows-v1.9.14/xskin-plugin-v1.9.14-windows-x64.zip)** · **[macOS standalone](https://github.com/timmyc07/Xskin/releases/download/v1.9.14/Xskin-v1.9.14-macos-arm64.zip)** · **[macOS Codex plugin](https://github.com/timmyc07/Xskin/releases/download/v1.9.14/xskin-plugin-v1.9.14.zip)**
+**[Windows standalone](https://github.com/timmyc07/Xskin/releases/download/windows-v1.9.14/Xskin-1.9.14-windows-x64.zip)** · **[Windows Codex plugin](https://github.com/timmyc07/Xskin/releases/download/windows-v1.9.14/xskin-plugin-v1.9.14-windows-x64.zip)** · **[macOS standalone](https://github.com/timmyc07/Xskin/releases/download/v1.9.15/Xskin-v1.9.15-macos-arm64.zip)** · **[macOS Codex plugin](https://github.com/timmyc07/Xskin/releases/download/v1.9.15/xskin-plugin-v1.9.15.zip)**
 
 [Windows SHA-256 checksums](https://github.com/timmyc07/Xskin/releases/tag/windows-v1.9.14#release-assets) · [Report an issue](https://github.com/timmyc07/Xskin/issues)
 
 English by default · Traditional Chinese · Simplified Chinese · Japanese
 
-> **Windows 1.9.14 · macOS 1.9.14.** The macOS shortcut validates the runtime once per cold launch and handles a fresh Codex launch during an automatic handoff. Open **More → Xskin** or use the standalone app. See [installation](docs/in-app-studio.md) and [preview fixes](docs/platforms.md#full-screen-previews).
+> **Windows 1.9.14 · macOS 1.9.15.** The macOS shortcut validates the runtime once per cold launch and handles a fresh Codex launch during an automatic handoff. Open **More → Xskin** or use the standalone app. See [installation](docs/in-app-studio.md) and [preview fixes](docs/platforms.md#full-screen-previews).
 
 [Windows guide](windows/README.md) · [macOS guide](docs/background-panel.md) · [Windows performance measurements](windows/references/performance.md)
 
@@ -113,7 +113,7 @@ Video preview starts paused so you can inspect it when needed. Background playba
 
 ### Pick up where you left off
 
-macOS 1.9.14 keeps the **official Codex app** as its normal entry: an enabled background service gracefully reopens each new ordinary launch once to apply the saved background and overlay. Xskin can stay closed. The optional `~/Applications/Codex (Xskin).app` starts directly with the background connection and avoids that reopen. Opening the embedded panel alone does not enable automatic startup; Apply and mask changes require an existing verified background connection.
+macOS 1.9.15 keeps the **official Codex app** as its normal entry: an enabled background service gracefully reopens each new ordinary launch once to apply the saved background and overlay. Xskin can stay closed. The optional `~/Applications/Codex (Xskin).app` starts directly with the background connection and avoids that reopen. Opening the embedded panel alone does not enable automatic startup; Apply and mask changes require an existing verified background connection.
 
 On Windows, Apply and Resume repair an enabled login monitor that has stopped or is missing. Pending media is preserved. It also includes the shared studio, retained original-media previews, six presets, watcher reuse and hidden Dot verification fixes. Explicitly enable **Apply when official Codex opens** to start the per-user login monitor; future fresh ordinary launches gracefully reopen once. Existing, paused and debugging sessions are skipped. Codex (Xskin) remains the direct-launch option. See [Windows parity and validation](docs/windows-parity.md).
 
@@ -204,4 +204,4 @@ Codex, OpenAI, macOS, Apple, and other product names and trademarks belong to th
 
 ---
 
-**Bring your favorite scene into your everyday work.** [Windows →](https://github.com/timmyc07/Xskin/releases/tag/windows-v1.9.14) · [macOS →](https://github.com/timmyc07/Xskin/releases/tag/v1.9.14)
+**Bring your favorite scene into your everyday work.** [Windows →](https://github.com/timmyc07/Xskin/releases/tag/windows-v1.9.14) · [macOS →](https://github.com/timmyc07/Xskin/releases/tag/v1.9.15)

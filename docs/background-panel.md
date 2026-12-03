@@ -6,11 +6,11 @@ Xskin is a standalone native macOS app. Import local images or MP4s, inspect a n
 
 ## Install and open
 
-[Download Xskin 1.9.14 for macOS](https://github.com/timmyc07/Xskin/releases/download/v1.9.14/Xskin-v1.9.14-macos-arm64.zip), extract the archive, and move **Xskin.app** to Applications. Windows users should download the separate [Windows 1.9.14 package](https://github.com/timmyc07/Xskin/releases/tag/windows-v1.9.14). The prebuilt macOS app requires **macOS 13 or later, Apple Silicon, and official Codex Desktop**. It uses a verified runtime bundled with Codex; no separate Node.js, package manager, or Xcode installation is needed.
+[Download Xskin 1.9.15 for macOS](https://github.com/timmyc07/Xskin/releases/download/v1.9.15/Xskin-v1.9.15-macos-arm64.zip), extract the archive, and move **Xskin.app** to Applications. Windows users should download the separate [Windows 1.9.14 package](https://github.com/timmyc07/Xskin/releases/tag/windows-v1.9.14). The prebuilt macOS app requires **macOS 13 or later, Apple Silicon, and official Codex Desktop**. It uses a verified runtime bundled with Codex; no separate Node.js, package manager, or Xcode installation is needed.
 
 The release uses an ad-hoc signature and has not been notarized with Apple Developer ID. macOS may show a source verification warning. Confirm that the download came from this project's Release page before opening it.
 
-For the embedded panel, download the [macOS plugin 1.9.14 ZIP](https://github.com/timmyc07/Xskin/releases/download/v1.9.14/xskin-plugin-v1.9.14.zip), retain the complete folder and run these commands inside it:
+For the embedded panel, download the [macOS plugin 1.9.15 ZIP](https://github.com/timmyc07/Xskin/releases/download/v1.9.15/xskin-plugin-v1.9.15.zip), retain the complete folder and run these commands inside it:
 
 When updating an existing installation from a different extracted path, first run `codex plugin marketplace remove codex-background-studio-local`, then run the two commands below. This replaces only the Xskin marketplace source; keep existing background data and other marketplaces.
 
