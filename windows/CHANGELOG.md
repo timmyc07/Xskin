@@ -1,6 +1,6 @@
 # Windows Changelog
 
-## Unreleased
+## 1.9.20 — 2026-12-05
 
 - The usage fan spins while a visible chat is running and stops when it finishes, including when Windows reduces motion.
 

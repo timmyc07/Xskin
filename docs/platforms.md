@@ -15,7 +15,7 @@ AutoSkin also handles the official icon on macOS. Its watcher polls, waits throu
 
 On Codex 26.1201.5006.0, Xskin recognized the registered Windows app and verified background playback and the usage overlay in an active chat. The Windows reader accepts both the task and turn spellings of start and completion events.
 
-The Windows development build uses the fan as an activity indicator even when Windows reduces motion. It rotates during a visible running chat and pauses when the turn ends or the chat is hidden.
+Windows 1.9.20 uses the fan as an activity indicator even when Windows reduces motion. It rotates during a visible running chat and pauses when the turn ends or the chat is hidden.
 
 ## Windows activation events (1.9.18)
 
