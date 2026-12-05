@@ -24,7 +24,6 @@
   const compact = value => Number.isFinite(value) && value >= 10000 ? compactNumbers.format(value) : count(value);
   const percent = value => Number.isFinite(value) && value >= 0 && value <= 100 ? `${Math.round(value * 10) / 10}%` : "—";
   const date = value => Number.isFinite(value) && value >= 0 && value <= 8.64e15 ? dates.format(value) : "—";
-  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
   let row = null;
   let text = null;
   let cacheBar = null;
@@ -56,7 +55,7 @@
   };
   const paintMotion = () => {
     if (!row) return;
-    const spinning = snapshot?.running === true && !document.hidden && !motion.matches;
+    const spinning = snapshot?.running === true && !document.hidden;
     if (row.dataset.spinning !== String(spinning)) row.dataset.spinning = String(spinning);
     const period = `${Math.max(0.16, 2 / Math.sqrt(1 + rate / 20)).toFixed(3)}s`;
     if (row.style.getPropertyValue("--dream-skin-fan-period") !== period) row.style.setProperty("--dream-skin-fan-period", period);
@@ -232,7 +231,6 @@
     row?.remove();
     row = text = cacheBar = cacheFill = cacheText = null;
     document.removeEventListener("visibilitychange", visibilityChange);
-    motion.removeEventListener("change", paintMotion);
   };
   state.usageOverlay = {
     request, update, dispose,
@@ -250,7 +248,6 @@
     request();
   };
   document.addEventListener("visibilitychange", visibilityChange);
-  motion.addEventListener("change", paintMotion);
   request();
   return true;
 })

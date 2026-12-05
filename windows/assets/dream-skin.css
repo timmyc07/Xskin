@@ -1318,7 +1318,3 @@ html.codex-dream-skin .dream-skin-usage[data-spinning="true"] .dream-skin-usage-
 @keyframes dream-skin-usage-spin {
   to { transform: rotate(360deg); }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  html.codex-dream-skin .dream-skin-usage-fan svg { animation: none !important; }
-}

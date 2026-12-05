@@ -15,6 +15,8 @@ AutoSkin also handles the official icon on macOS. Its watcher polls, waits throu
 
 On Codex 26.1201.5006.0, Xskin recognized the registered Windows app and verified background playback and the usage overlay in an active chat. The Windows reader accepts both the task and turn spellings of start and completion events.
 
+The Windows development build uses the fan as an activity indicator even when Windows reduces motion. It rotates during a visible running chat and pauses when the turn ends or the chat is hidden.
+
 ## Windows activation events (1.9.18)
 
 The per-user event task listens for AppModel-Runtime/Admin event 201 matching the official Codex application ID and executable. Its windowless handler validates the event PID, process start time, session and registered executable before applying the background. Windows keeps the task ready while Codex is closed.

@@ -1,5 +1,9 @@
 # Windows Changelog
 
+## Unreleased
+
+- The usage fan spins while a visible chat is running and stops when it finishes, including when Windows reduces motion.
+
 ## 1.9.19 — 2026-12-05
 
 - Recognize the Codex `turn_started` and `turn_complete` event names so the usage overlay updates when work starts or finishes.

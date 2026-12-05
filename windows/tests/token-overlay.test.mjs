@@ -14,7 +14,6 @@ function fixture({ surface = "codex", lang = "zh-TW" } = {}) {
   let installations = 0;
   const timers = new Map();
   const listeners = new Map();
-  const motionListeners = new Map();
   class Element {
     constructor() {
       this.children = [];
@@ -100,15 +99,10 @@ function fixture({ surface = "codex", lang = "zh-TW" } = {}) {
     addEventListener(name, callback) { listeners.set(name, callback); },
     removeEventListener(name, callback) { if (listeners.get(name) === callback) listeners.delete(name); },
   };
-  const motion = {
-    matches: false,
-    addEventListener(name, callback) { motionListeners.set(name, callback); },
-    removeEventListener(name, callback) { if (motionListeners.get(name) === callback) motionListeners.delete(name); },
-  };
   const state = { surface };
   const context = vm.createContext({
     document,
-    window: { __CODEX_DREAM_SKIN_STATE__: state, matchMedia: () => motion,
+    window: { __CODEX_DREAM_SKIN_STATE__: state, matchMedia: () => ({ matches: true }),
       crypto: { randomUUID: () => `overlay-${++installations}` } },
     Date: { now: () => now },
     performance: { timeOrigin: 1000000, now: () => elapsed },
@@ -129,7 +123,7 @@ function fixture({ surface = "codex", lang = "zh-TW" } = {}) {
   };
   install();
   return {
-    state, document, motion, data, parent, anchor, toolbar, composer, conversation, timers, listeners, motionListeners,
+    state, document, data, parent, anchor, toolbar, composer, conversation, timers, listeners,
     install, advance, setIdentity,
     get overlay() { return state.usageOverlay; },
     get row() { return composer.previousElementSibling; },
@@ -180,12 +174,6 @@ f.listeners.get("visibilitychange")();
 assert.equal(f.overlay.status().spinning, false, "Returning from an intentional pause waits for fresh activity");
 assert.notEqual(f.overlay.request().installation, beforeHide, "Even a fast hide/show invalidates a delayed snapshot.");
 f.overlay.update(f.sample({ totalTokens: 2200, running: true }));
-assert.equal(f.overlay.status().spinning, true);
-f.motion.matches = true;
-f.motionListeners.get("change")();
-assert.equal(f.overlay.status().spinning, false);
-f.motion.matches = false;
-f.motionListeners.get("change")();
 assert.equal(f.overlay.status().spinning, true);
 f.advance(8000);
 assert.equal(f.overlay.status().spinning, true, "Tool work keeps the fan spinning without another token event");
@@ -357,14 +345,12 @@ assert.equal(f.parent.children.length, 2, "Reinstallation keeps the strip inside
 assert.equal(f.anchor.children.length, 2, "Reinstallation leaves only one strip before the native input");
 assert.equal(f.anchor.nextElementSibling, f.toolbar);
 assert.equal(f.listeners.size, 1);
-assert.equal(f.motionListeners.size, 1);
 assert.equal(old.request().visible, false);
 f.overlay.dispose();
 f.overlay.dispose();
 assert.equal(f.row, null);
 assert.equal(f.timers.size, 0);
 assert.equal(f.listeners.size, 0);
-assert.equal(f.motionListeners.size, 0);
 
 const navigating = fixture();
 const oldBinding = navigating.overlay.request().installation;
@@ -535,7 +521,8 @@ for (const surface of ["work", "dot", "other"]) {
 }
 assert.doesNotMatch(source, /MutationObserver|requestAnimationFrame|setInterval|canvas/i);
 assert.match(css, /@keyframes dream-skin-usage-spin\s*\{\s*to \{ transform: rotate\(360deg\); \}/);
-assert.match(css, /prefers-reduced-motion: reduce\)\s*\{\s*html\.codex-dream-skin \.dream-skin-usage-fan svg \{ animation: none !important;/);
+assert.match(css, /\.dream-skin-usage-fan svg\s*\{[^}]*animation-play-state: paused;/);
+assert.match(css, /\[data-spinning="true"\] \.dream-skin-usage-fan svg\s*\{\s*animation-play-state: running;/);
 assert.match(css, /\.dream-skin-usage\s*\{[^}]*flex-wrap: wrap;/);
 assert.match(css, /\.dream-skin-usage-cache-bar\[data-available="false"\]/);
 console.log("Token overlay tests passed");
