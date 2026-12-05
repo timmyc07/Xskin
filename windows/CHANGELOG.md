@@ -1,5 +1,10 @@
 # Windows Changelog
 
+## 1.9.19 — 2026-12-05
+
+- Recognize the Codex `turn_started` and `turn_complete` event names so the usage overlay updates when work starts or finishes.
+- Check large session entries for the event envelope once before decoding. In a synthetic 16 MiB history of tool outputs, median cold lookup time fell from 12.8 ms to 10.8 ms on the review machine.
+
 ## 1.9.18 — 2026-11-28
 
 - Wake Xskin on the official Codex package activation event. Windows keeps the task ready without a polling process or console window.

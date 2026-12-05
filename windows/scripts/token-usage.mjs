@@ -7,8 +7,7 @@ const THREAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 const SESSION_FILE = /^rollout-.*-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/i;
 const MAX_READ_BYTES = 1024 * 1024;
 const DISCOVERY_DELAY_MS = 5000;
-const eventMarkers = ["token_count", "task_started", "task_complete", "turn_aborted"]
-  .map(type => Buffer.from(JSON.stringify(type)));
+const eventMessageMarker = Buffer.from('"event_msg"');
 const count = value => Number.isSafeInteger(value) && value >= 0;
 const percent = value => Math.max(0, Math.min(100, value));
 const snapshot = (threadId, record, now) => record?.usage || Number.isFinite(record?.activityAt) ? {
@@ -30,14 +29,14 @@ function limitWindow(value) {
 
 function readEvent(bytes, record, now) {
   // Large tool results can be skipped before allocating a UTF-8 string.
-  if (bytes.length >= 4096 && !eventMarkers.some(marker => bytes.includes(marker))) return;
+  if (bytes.length >= 4096 && !bytes.includes(eventMessageMarker)) return;
   const line = bytes.toString("utf8");
-  if (bytes.length < 4096 && !/"(?:token_count|task_started|task_complete|turn_aborted)"/.test(line)) return;
+  if (!/"(?:token_count|(?:task|turn)_(?:started|complete)|turn_aborted)"/.test(line)) return;
   let event;
   try { event = JSON.parse(line); } catch { return; }
   if (event.type !== "event_msg") return;
-  if (["task_started", "task_complete", "turn_aborted"].includes(event.payload?.type)) {
-    record.running = event.payload.type === "task_started";
+  if (["task_started", "turn_started", "task_complete", "turn_complete", "turn_aborted"].includes(event.payload?.type)) {
+    record.running = event.payload.type === "task_started" || event.payload.type === "turn_started";
     const timestamp = Date.parse(event.timestamp);
     record.activityAt = Number.isFinite(timestamp) ? timestamp : now;
     return;

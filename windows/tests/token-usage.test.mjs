@@ -64,6 +64,12 @@ try {
   assert.equal((await reader.read(threadId)).running, false);
   await fs.appendFile(filename, `${lifecycle("task_started")}\n${lifecycle("turn_aborted")}\n`);
   assert.equal((await reader.read(threadId)).running, false, "An interrupted task stops immediately");
+  await fs.appendFile(filename, lifecycle("turn_started") + "\n");
+  assert.equal((await reader.read(threadId)).running, true);
+  await fs.appendFile(filename, JSON.stringify({ type: "event_msg", payload: {
+    type: "turn_complete", last_agent_message: "x".repeat(8192),
+  } }) + "\n");
+  assert.equal((await reader.read(threadId)).running, false);
 
   const next = usage(1400);
   await fs.appendFile(filename, next.slice(0, next.length - 10));
