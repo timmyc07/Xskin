@@ -7,7 +7,7 @@ trap 'for pidfile in "$TEMPORARY/scripts/daemon-pids" "$TEMPORARY/recovery/daemo
 "$TEMPORARY/localization-check"
 /usr/bin/xcrun swiftc -parse-as-library -swift-version 5 -framework AppKit -framework AVFoundation "$ROOT/native/DirectLauncher.swift" "$ROOT/native/Localization.swift" -o "$TEMPORARY/launcher-check"
 "$TEMPORARY/launcher-check" --self-check
-mkdir -p "$TEMPORARY/scripts/state"
+mkdir -p "$TEMPORARY/scripts/state" "$TEMPORARY/scripts/theme"
 cp "$ROOT/scripts/direct-launch-macos.sh" "$ROOT/scripts/start-dream-skin-macos.sh" "$TEMPORARY/scripts/"
 cat > "$TEMPORARY/scripts/common-macos.sh" <<'STUB'
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -20,10 +20,20 @@ INJECTOR_ERROR_LOG="$STATE_ROOT/injector-error.log"
 APP_LOG="$STATE_ROOT/app.log"
 APP_ERROR_LOG="$STATE_ROOT/app-error.log"
 INJECTOR=/fixture/injector.mjs
-THEME_DIR=/fixture/theme
+THEME_DIR="$SCRIPT_DIR/theme"
 SKIN_VERSION=fixture
 discover_codex_app() { :; }
-require_macos_runtime() { echo verify >> "$SCRIPT_DIR/checks"; NODE="${FIXTURE_NODE:-$SCRIPT_DIR/node}"; }
+require_macos_runtime() {
+  echo verify >> "$SCRIPT_DIR/checks"
+  if [ -n "${FIXTURE_EARLY_STARTUP_OUTPUT:-}" ]; then
+    /usr/bin/grep -Fxq XSKIN_STARTUP_SHOW "$FIXTURE_EARLY_STARTUP_OUTPUT"
+  fi
+  if [ -n "${FIXTURE_DEFERRED_STARTUP_OUTPUT:-}" ]; then
+    [ ! -s "$FIXTURE_DEFERRED_STARTUP_OUTPUT" ]
+  fi
+  [ ! -f "$SCRIPT_DIR/bad-signature" ] || fail "Invalid official application signature"
+  NODE="${FIXTURE_NODE:-$SCRIPT_DIR/node}"
+}
 ensure_state_root() { :; }
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 state_field() { case "$1" in port) printf 19341 ;; injectorPid) printf '%s' "${FIXTURE_INJECTOR_PID:-}" ;; session) if [ -f "$SCRIPT_DIR/paused" ]; then printf paused; else printf active; fi ;; esac; }
@@ -62,7 +72,7 @@ launch="$TEMPORARY/scripts/direct-launch-macos.sh"
 bash "$launch"
 [ "$(cat "$TEMPORARY/scripts/events")" = normal ]
 touch "$TEMPORARY/scripts/state/shortcut-enabled" "$TEMPORARY/scripts/paused"
-printf '{}' > "$TEMPORARY/scripts/state/state.json"
+printf '{"session":"paused"}' > "$TEMPORARY/scripts/state/state.json"
 rm "$TEMPORARY/scripts/running" "$TEMPORARY/scripts/events"
 XSKIN_SHOW_STARTUP_ART=1 bash "$launch" > "$TEMPORARY/paused-output"
 [ "$(cat "$TEMPORARY/scripts/events")" = launch ]
@@ -74,7 +84,8 @@ for attempt in 1 2 3; do
   rm -f "$TEMPORARY/scripts/running" "$TEMPORARY/scripts/events" "$TEMPORARY/scripts/state/state.json"
   : > "$TEMPORARY/scripts/checks"
   : > "$TEMPORARY/cold-output"
-  XSKIN_SHOW_STARTUP_ART=1 XSKIN_STARTUP_REQUESTED_AT_MS=1000 bash "$launch" > "$TEMPORARY/cold-output" &
+  FIXTURE_EARLY_STARTUP_OUTPUT="$TEMPORARY/cold-output" XSKIN_SHOW_STARTUP_ART=1 \
+    XSKIN_STARTUP_REQUESTED_AT_MS=1000 bash "$launch" > "$TEMPORARY/cold-output" &
   primary=$!
   # Start the second click once the first launch has the lock.
   for wait in {1..100}; do
@@ -112,6 +123,20 @@ XSKIN_SHOW_STARTUP_ART=1 bash "$launch" > "$TEMPORARY/ordinary-output"
 rm "$TEMPORARY/scripts/running" "$TEMPORARY/scripts/state/state.json" "$TEMPORARY/scripts/events"
 if bash "$launch" >/dev/null 2>&1; then exit 1; fi
 [ "$(cat "$TEMPORARY/scripts/events")" = launch ]
+# The artwork can appear during signing checks, but a bad signature prevents app launch.
+rm -f "$TEMPORARY/scripts/running" "$TEMPORARY/scripts/no-cdp" "$TEMPORARY/scripts/events"
+touch "$TEMPORARY/scripts/bad-signature"
+if XSKIN_SHOW_STARTUP_ART=1 bash "$launch" > "$TEMPORARY/rejected-output" 2>/dev/null; then exit 1; fi
+[ "$(cat "$TEMPORARY/rejected-output")" = XSKIN_STARTUP_SHOW ]
+[ ! -e "$TEMPORARY/scripts/events" ]
+rm "$TEMPORARY/scripts/bad-signature"
+# An interrupted theme change delays the artwork until recovery has selected a theme.
+touch "$TEMPORARY/scripts/theme/.studio-transaction.json"
+FIXTURE_DEFERRED_STARTUP_OUTPUT="$TEMPORARY/recovered-output" XSKIN_SHOW_STARTUP_ART=1 \
+  bash "$launch" > "$TEMPORARY/recovered-output"
+[ "$(/usr/bin/grep -c '^XSKIN_STARTUP_SHOW$' "$TEMPORARY/recovered-output")" = 1 ]
+[ "$(/usr/bin/grep -c '^XSKIN_STARTUP_READY$' "$TEMPORARY/recovered-output")" = 1 ]
+rm "$TEMPORARY/scripts/theme/.studio-transaction.json"
 # Resuming saved media never opens or reopens the official application.
 for state in closed ordinary connected; do
   rm -f "$TEMPORARY/scripts/events" "$TEMPORARY/scripts/running" "$TEMPORARY/scripts/no-cdp"

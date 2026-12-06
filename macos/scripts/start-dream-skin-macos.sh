@@ -40,7 +40,24 @@ done
 [ "$REUSE_WATCHER" != "true" ] || [ "$EXISTING_ONLY" = "true" ] || fail "--reuse-watcher requires --existing-only."
 case "$PORT" in ''|*[!0-9]*) fail "Invalid port: $PORT" ;; esac
 [ "$PORT" -ge 1024 ] && [ "$PORT" -le 65535 ] || fail "Port must be between 1024 and 65535."
+show_startup_artwork() {
+  if [ "$DIRECT_LAUNCH" = true ] && [ "${XSKIN_SHOW_STARTUP_ART:-}" = 1 ] && [ "$STARTUP_SIGNAL" = false ]; then
+    STARTUP_SIGNAL="true"
+    exec 3>&1
+    printf 'XSKIN_STARTUP_SHOW\n'
+  fi
+}
+
 discover_codex_app
+# Painting cached Xskin artwork needs neither the official app nor its Node runtime.
+if [ "$DIRECT_LAUNCH" = true ] && [ "${XSKIN_SHOW_STARTUP_ART:-}" = 1 ] &&
+  [ -f "$STATE_ROOT/shortcut-enabled" ] && [ ! -e "$THEME_DIR/.studio-transaction.json" ] &&
+  [ ! -L "$THEME_DIR/.studio-transaction.json" ] && [ ! -L "$STATE_PATH" ] && ! codex_is_running; then
+  if [ ! -f "$STATE_PATH" ] ||
+    [ "$(/usr/bin/plutil -extract session raw -expect string -o - "$STATE_PATH" 2>/dev/null || true)" != paused ]; then
+    show_startup_artwork
+  fi
+fi
 require_macos_runtime
 ensure_state_root
 if [ -e "$THEME_DIR/.studio-transaction.json" ] || [ -L "$THEME_DIR/.studio-transaction.json" ]; then
@@ -107,11 +124,7 @@ if [ "$HOT_REUSED_WATCHER" != "true" ]; then INJECTOR_PID=""; fi
 if [ "$DEBUG_READY" = "false" ]; then
   PORT="$(select_available_port "$PORT")"
   printf 'Launching Codex with skin debug port %s…\n' "$PORT" >&2
-  if [ "$DIRECT_LAUNCH" = true ] && [ "${XSKIN_SHOW_STARTUP_ART:-}" = 1 ]; then
-    STARTUP_SIGNAL="true"
-    exec 3>&1
-    printf 'XSKIN_STARTUP_SHOW\n'
-  fi
+  show_startup_artwork
   launch_codex_with_cdp "$PORT"
   wait_for_cdp "$PORT" \
     || fail "Codex did not expose a verified loopback CDP endpoint on port $PORT within 45 seconds. See $APP_LOG and $APP_ERROR_LOG"
