@@ -48,12 +48,15 @@ STUB
 /usr/bin/sed -n '/^write_paused_state()/,/^}/p' "$ROOT/scripts/common-macos.sh" >> "$TEMPORARY/scripts/common-macos.sh"
 cat > "$TEMPORARY/scripts/node" <<'NODE'
 #!/bin/bash
-[ "$1" != -e ] || exit 0
+if [ "$1" = -e ]; then
+  case "${4:-}" in */direct-launch-timing.json) exec "$FIXTURE_TIMING_NODE" "$@" ;; *) exit 0 ;; esac
+fi
 if [ "${2:-}" = --verify ] && [ -f "$(dirname "$0")/fail-verify" ]; then exit 2; fi
 for arg in "$@"; do [ "$arg" != --startup-signal ] || printf 'XSKIN_STARTUP_READY\n' >&2; done
-printf '{"targets":[{"result":{"pass":true}}]}\n'
+printf '%s\n' '{"targets":[{"result":{"pass":true,"surface":"dot","startupFrames":{"documentHidden":true}}},{"result":{"pass":true,"surface":"codex","startupFrames":{"documentHidden":false,"interfaceReadyAt":1200,"rendererReadyAt":1300,"videoFrameReadyAt":1250}}}]}'
 NODE
 chmod +x "$TEMPORARY/scripts/node"
+export FIXTURE_TIMING_NODE="${NODE:-/Applications/ChatGPT.app/Contents/Resources/cua_node/bin/node}"
 launch="$TEMPORARY/scripts/direct-launch-macos.sh"
 # Disabled launches are ordinary. Paused Dock launches keep Resume available without an injector.
 bash "$launch"
@@ -71,7 +74,7 @@ for attempt in 1 2 3; do
   rm -f "$TEMPORARY/scripts/running" "$TEMPORARY/scripts/events" "$TEMPORARY/scripts/state/state.json"
   : > "$TEMPORARY/scripts/checks"
   : > "$TEMPORARY/cold-output"
-  XSKIN_SHOW_STARTUP_ART=1 bash "$launch" > "$TEMPORARY/cold-output" &
+  XSKIN_SHOW_STARTUP_ART=1 XSKIN_STARTUP_REQUESTED_AT_MS=1000 bash "$launch" > "$TEMPORARY/cold-output" &
   primary=$!
   # Start the second click once the first launch has the lock.
   for wait in {1..100}; do
@@ -83,6 +86,14 @@ for attempt in 1 2 3; do
   [ "$(grep -c '^XSKIN_STARTUP_SHOW$' "$TEMPORARY/cold-output")" = 1 ]
   [ "$(grep -c '^XSKIN_STARTUP_READY$' "$TEMPORARY/cold-output")" = 1 ]
   [ ! -s "$TEMPORARY/warm-output" ]
+  "$FIXTURE_TIMING_NODE" -e '
+    const assert = require("node:assert/strict");
+    const timing = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+    assert.equal(timing.requestedAt, 1000);
+    assert.equal(timing.frames.interfaceReadyAt, 1200);
+    assert.equal(timing.frames.videoFrameReadyAt, 1250);
+    assert.equal(timing.frames.rendererReadyAt, 1300);
+  ' "$TEMPORARY/scripts/state/direct-launch-timing.json"
   [ "$(cat "$TEMPORARY/scripts/checks")" = $'verify\nverify' ]
   [ "$(cat "$TEMPORARY/scripts/events")" = $'launch\ninject\nactivate' ]
 done

@@ -15,6 +15,8 @@ An isolated Apple Silicon launcher benchmark ran ten launches per version and me
 
 The fixture sets the ready signal independently of either launcher. Total launcher CPU was about 20 ms in 1.9.15 and 70 ms in 1.10.0. The preview raised the launcher’s median peak resident memory from about 32 MiB to 58–60 MiB until it exited. Physical Dock activation of the signed-in official app, the Home and task visual checks, and end-to-end cold-launch and video timings require a desktop session where Codex can be closed between runs. The running Codex session was preserved.
 
+For a real Dock run, match `startupArtworkRequestedAtMs` in `direct-launch.log` with `requestedAt` in `direct-launch-timing.json`. From that timestamp, measure `startupArtworkPresentedAtMs`, `frames.interfaceReadyAt` (the first verified observation of the visible composer), and `frames.videoFrameReadyAt` (the decoded frame). The timing file selects the renderer that released the startup view and falls back to a verified visible surface. Reduce Motion hands off to the poster without waiting on a video frame.
+
 ## Windows 1.6.0 — Original-app automatic startup
 
 Validated on 2026-10-22 on Windows with the registered Microsoft Store `OpenAI.Codex` package 26.1016.6573.0.

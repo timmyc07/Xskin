@@ -178,8 +178,12 @@ private final class StartupPanel {
   private var fadeUntil: ContinuousClock.Instant?
   private var finished = false
   private let log: FileHandle
+  private let requestedAt: Int64
 
-  init(log: FileHandle) { self.log = log }
+  init(log: FileHandle, requestedAt: Int64) {
+    self.log = log
+    self.requestedAt = requestedAt
+  }
 
   func show() {
     guard timeout == nil, !finished else { return }
@@ -225,7 +229,7 @@ private final class StartupPanel {
     window.alphaValue = reducedMotion ? 1 : 0
     window.orderFrontRegardless()
     panel = window
-    log.write(Data("startupArtworkPresentedAtMs=\(epochMilliseconds())\n".utf8))
+    log.write(Data("startupArtworkRequestedAtMs=\(requestedAt)\nstartupArtworkPresentedAtMs=\(epochMilliseconds())\n".utf8))
     if !reducedMotion {
       NSAnimationContext.runAnimationGroup { context in
         context.duration = 0.24
@@ -366,7 +370,8 @@ private struct DirectLauncher {
     var environment = ProcessInfo.processInfo.environment
     environment["CODEX_APP_BUNDLE"] = target.path
     environment["XSKIN_SHOW_STARTUP_ART"] = "1"
-    environment["XSKIN_STARTUP_REQUESTED_AT_MS"] = String(epochMilliseconds())
+    let requestedAt = epochMilliseconds()
+    environment["XSKIN_STARTUP_REQUESTED_AT_MS"] = String(requestedAt)
     process.environment = environment
     try FileManager.default.createDirectory(at: stateFolder, withIntermediateDirectories: true)
     let log = stateFolder.appendingPathComponent("direct-launch.log")
@@ -375,7 +380,7 @@ private struct DirectLauncher {
     try output.seekToEnd()
     defer { try? output.close() }
     let pipe = Pipe()
-    let art = StartupPanel(log: output)
+    let art = StartupPanel(log: output, requestedAt: requestedAt)
     process.standardOutput = pipe
     process.standardError = output
     defer { art.dismiss(animated: false) }

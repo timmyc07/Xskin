@@ -170,7 +170,10 @@ if [ "$DIRECT_LAUNCH" = "true" ]; then
   "$NODE" -e '
     const fs = require("node:fs");
     const [verify, output, requestedAt] = process.argv.slice(1);
-    const result = JSON.parse(fs.readFileSync(verify, "utf8")).targets.find(item => item.result.pass)?.result;
+    const verified = JSON.parse(fs.readFileSync(verify, "utf8")).targets.map(item => item.result).filter(result => result.pass);
+    const result = verified.find(result => Number.isFinite(result.startupFrames?.rendererReadyAt))
+      ?? verified.find(result => result.surface !== "dot" && result.startupFrames?.documentHidden === false)
+      ?? verified[0];
     if (!result) process.exit(1);
     fs.writeFileSync(output, JSON.stringify({ requestedAt: Number(requestedAt), verifiedAt: Date.now(), frames: result.startupFrames, video: result.video, mask: result.wallpaperMask }) + "\n", {mode: 0o600});
   ' "$VERIFY_OUTPUT" "$STATE_ROOT/direct-launch-timing.json" "$REQUESTED_AT"

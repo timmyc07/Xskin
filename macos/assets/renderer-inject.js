@@ -154,12 +154,16 @@
     video.tabIndex = -1;
     video.muted = video.defaultMuted = true;
     video.volume = 0;
-    video.autoplay = video.loop = video.playsInline = true;
-    video.preload = "auto";
+    video.loop = video.playsInline = true;
     video.controls = false;
     video.disablePictureInPicture = video.disableRemotePlayback = true;
     video.poster = artUrl;
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const configureMotion = () => {
+      video.autoplay = !motionQuery.matches;
+      video.preload = motionQuery.matches ? "none" : "auto";
+    };
+    configureMotion();
     let disposed = false;
     let failed = false;
     let dotVisible = false;
@@ -254,7 +258,8 @@
     video.addEventListener("error", onError);
     document.addEventListener("visibilitychange", syncPlayback);
     window.addEventListener(HOST_VISIBILITY_EVENT, syncPlayback);
-    motionQuery.addEventListener("change", syncPlayback);
+    const syncMotion = () => { configureMotion(); syncPlayback(); };
+    motionQuery.addEventListener("change", syncMotion);
     (document.body || document.documentElement).appendChild(video);
     video.src = videoUrl;
     if (SURFACE === "dot") {
@@ -280,6 +285,7 @@
           ready: !failed && video.readyState >= 2 && !video.paused,
           decoded: !failed && video.readyState >= 2,
           suspended: !failed && Boolean(suspended()),
+          motionReduced: motionQuery.matches,
           hostHidden: hostHidden(),
           cardsVisible: SURFACE === "dot" ? dotVisible : undefined,
           failed, paused: video.paused, currentTime: video.currentTime,
@@ -297,7 +303,7 @@
         document.removeEventListener("animationstart", syncDotLayout);
         document.removeEventListener("visibilitychange", syncPlayback);
         window.removeEventListener(HOST_VISIBILITY_EVENT, syncPlayback);
-        motionQuery.removeEventListener("change", syncPlayback);
+        motionQuery.removeEventListener("change", syncMotion);
         video.removeEventListener("playing", revealFrame);
         video.removeEventListener("loadeddata", revealFrame);
         video.removeEventListener("error", onError);

@@ -251,6 +251,25 @@ try {
   assert.equal((await waitForVerifiedSession(rendererSession, 250, expectedVideoTheme, true)).pass, false, "A prepared launch cannot present a video before its first decoded frame.");
   rendererState.videoStatus = () => ({ ready: false, suspended: true, decoded: true, currentTime: 0 });
   assert.equal((await waitForVerifiedSession(rendererSession, 250, expectedVideoTheme, true)).pass, true, "A decoded paused video can be prepared before the window is shown.");
+  verificationContext.document.hidden = false;
+  rendererState.videoStatus = () => ({ ready: false, suspended: true, decoded: false, motionReduced: true, currentTime: 0 });
+  let reducedPresentation = 0;
+  const reducedLaunch = await waitForVerifiedSession(rendererSession, 250, expectedVideoTheme, true,
+    undefined, () => { reducedPresentation++; });
+  assert.equal(reducedLaunch.pass, true, "The prepared launch must verify a reduced-motion poster without decoding video.");
+  assert.equal(reducedLaunch.startupFrames.videoFrameReadyAt, null);
+  assert.equal(reducedPresentation, 1, "The verified static renderer releases the startup overlay.");
+  let queries = 0;
+  let presentations = 0;
+  const phasedLaunch = await waitForVerifiedSession({ evaluate: async (expression) => {
+    videoVisible = ++queries > 1;
+    rendererState.videoStatus = () => ({ ready: videoVisible, decoded: videoVisible, suspended: false, currentTime: time++ });
+    return rendererSession.evaluate(expression);
+  } }, 1600, expectedVideoTheme, true, undefined, () => { presentations++; });
+  assert.equal(phasedLaunch.pass, true);
+  assert.equal(presentations, 1);
+  assert.ok(phasedLaunch.startupFrames.interfaceReadyAt < phasedLaunch.startupFrames.rendererReadyAt,
+    "The visible composer can be ready before the video handoff.");
   const expectedImageTheme = { id: "selected-image" };
   rendererState.themeId = expectedImageTheme.id;
   assert.equal((await waitForVerifiedSession(rendererSession, 250, expectedImageTheme)).pass, false, "Switching to an image must remove the previous video controller before verifying.");

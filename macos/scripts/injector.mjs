@@ -854,6 +854,7 @@ async function verifySession(session) {
       wallpaperMask.pointerEvents === 'none' && wallpaperMask.mainClear && wallpaperMask.sidebarClear &&
       wallpaperMask.headerClear && wallpaperMask.messagingClear && utilityHeaders.every(header => header.clear)
     );
+    result.startupFrames.interfaceReady = Boolean(basePass && homePass && maskPass && result.composer?.visible);
     result.pass = Boolean(basePass && homePass && maskPass && (!result.video || result.video.suspended || (result.video.ready && result.videoBox?.visible && result.videoPointerEvents === 'none')));
     result.softNotes = {
       utilityHeaderNotPresent: utilityHeaders.length === 0,
@@ -871,6 +872,7 @@ export async function waitForVerifiedSession(session, timeoutMs, expectedTheme, 
   let previousVideoTime = null;
   let previousVideoQuality = null;
   let rendererReadyAt = null;
+  let interfaceReadyAt = null;
   while (Date.now() < deadline) {
     lastResult = await verifySession(session);
     // A previous, healthy background can remain visible while the next injector starts.
@@ -888,7 +890,9 @@ export async function waitForVerifiedSession(session, timeoutMs, expectedTheme, 
     }
     const hiddenDotVideo = lastResult.surface === 'dot' && lastResult.startupFrames?.documentHidden === true &&
       lastResult.video?.suspended === true;
-    if (prepareFirstFrame && expectedTheme.video && !hiddenDotVideo &&
+    if (lastResult.themeMatches && lastResult.styleMatches !== false && lastResult.startupFrames?.interfaceReady &&
+      lastResult.startupFrames.documentHidden === false && lastResult.surface !== 'dot') interfaceReadyAt ??= Date.now();
+    if (prepareFirstFrame && expectedTheme.video && !lastResult.video?.motionReduced && !hiddenDotVideo &&
       !(lastResult.surface === 'work' && lastResult.video?.hostHidden === true) &&
       !(lastResult.surface === 'dot' && lastResult.video?.cardsVisible === false && lastResult.dotCards.length === 0)) {
       lastResult.pass &&= lastResult.video?.decoded === true;
@@ -910,7 +914,10 @@ export async function waitForVerifiedSession(session, timeoutMs, expectedTheme, 
       onPresentation();
       onPresentation = null;
     }
-    if (rendererReadyAt !== null && lastResult.startupFrames) lastResult.startupFrames.rendererReadyAt = rendererReadyAt;
+    if (lastResult.startupFrames) {
+      lastResult.startupFrames.interfaceReadyAt = interfaceReadyAt;
+      lastResult.startupFrames.rendererReadyAt = rendererReadyAt;
+    }
     lastResult.pass &&= lastResult.usageHealthy;
     const quality = lastResult.video?.quality;
     const measurable = lastResult.themeMatches && typeof lastResult.videoKey === "string" &&

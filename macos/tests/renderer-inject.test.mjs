@@ -815,6 +815,25 @@ assert.ok(preparedVideo.window.__CODEX_DREAM_SKIN_STATE__.metrics.maskReadyAt > 
 preparedVideo.window.__CODEX_DREAM_SKIN_STATE__.cleanup();
 console.log("PASS: a hidden launch prepares its original video frame and overlay before presentation.");
 
+const motionReduced = createFixture({ id: "reduced-video", video: "background.mp4", videoKey: "reduced", videoBytes: 1 });
+motionReduced.motionQuery.matches = true;
+vm.runInNewContext(motionReduced.payload, motionReduced.context);
+const reducedState = motionReduced.window.__CODEX_DREAM_SKIN_STATE__;
+reducedState.setVideo({ name: "background.mp4", size: 1 });
+const reducedNode = motionReduced.nodes.get("codex-dream-skin-video");
+assert.equal(reducedNode.preload, "none");
+assert.equal(reducedNode.autoplay, false);
+assert.equal(reducedState.videoStatus().motionReduced, true);
+assert.equal(reducedState.videoStatus().suspended, true);
+assert.equal(reducedState.metrics.videoFrameReadyAt, null);
+assert.notEqual(motionReduced.rootStyle.values.get("--dream-skin-art"), "none");
+motionReduced.motionQuery.matches = false;
+motionReduced.motionListeners.get("change")();
+assert.equal(reducedNode.preload, "auto");
+assert.equal(reducedNode.paused, false);
+reducedState.cleanup();
+console.log("PASS: reduced motion launches with its poster and leaves video decoding idle until motion is enabled.");
+
 for (const surface of ['work', 'dot']) {
   const fixture = createFixture({id: surface, video:'background.mp4', videoKey:'same-original', videoBytes:1}, {surface});
   vm.runInNewContext(fixture.payload, fixture.context);
