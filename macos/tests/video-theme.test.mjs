@@ -224,7 +224,7 @@ try {
     getComputedStyle: (element, pseudo) => ({
       display: element === videoNode && !videoVisible ? "none" : "block", visibility: "visible", pointerEvents: "none",
       position: "fixed", top: "0px", right: "0px", bottom: "0px", left: "0px",
-      backgroundColor: pseudo ? `rgba(0, 0, 0, ${maskOpacity})` : mainTint ? "rgba(0, 0, 0, 0.8)" : "rgba(0, 0, 0, 0)",
+      backgroundColor: pseudo ? `rgba(244, 245, 246, ${maskOpacity})` : mainTint ? "rgba(0, 0, 0, 0.8)" : "rgba(0, 0, 0, 0)",
       backgroundImage: maskGradient ? "linear-gradient(black, transparent)" : "none",
     }),
     innerWidth: 1000, innerHeight: 700,

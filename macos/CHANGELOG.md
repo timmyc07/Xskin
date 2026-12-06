@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.16 — 2026-12-06
+
+- Match theme colors to playing video scenes and improve composer and floating panel readability.
+
 ## 1.9.15 — 2026-12-03
 
 - Verified the signed runtime and live background on Codex Desktop 26.1123.92249 (build 32874) on Apple Silicon.

@@ -1,5 +1,9 @@
 # Windows Changelog
 
+## Unreleased
+
+- Match theme colors to playing video scenes and improve composer and floating panel readability.
+
 ## 1.9.14 — 2026-11-21
 
 - Rebuild the Windows standalone app and Codex plugin with matching 1.9.14 versions.

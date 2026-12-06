@@ -115,7 +115,7 @@ assert.doesNotMatch(
 );
 assert.match(css, /--ds-composer-surface:\s*rgb\(var\(--ds-panel-rgb\) \/ \.58\);/,
   "The dark composer/toolbar material must reveal the wallpaper.");
-assert.match(css, /data-dream-wallpaper="true"\] #root \.dream-skin-home-utility,[^}]*background:\s*rgb\(0 0 0 \/ \.38\)/,
+assert.match(css, /data-dream-wallpaper="true"\] #root \.dream-skin-home-utility,[^}]*background:\s*var\(--ds-composer-surface\)/,
   "Video toolbar material must match the translucent composer instead of hiding the video.");
 assert.match(
   css,
@@ -160,7 +160,7 @@ assert.match(css, /data-dream-wallpaper="true"\] main\[data-app-shell-main-surfa
 assert.match(css, /data-dream-wallpaper="true"\] body::before\s*\{[^}]*position: fixed;[^}]*inset: 0;[^}]*z-index: -1;[^}]*background: rgb\(0 0 0 \/ var\(--dream-skin-mask-opacity, \.62\)\);[^}]*pointer-events: none;/, "One fixed decorative scrim must cover the whole video background.");
 assert.match(css, /#codex-dream-skin-video\s*\{[^}]*z-index: -2;/, "The original video must remain behind the full-window scrim.");
 assert.match(css, /data-dream-wallpaper="true"\] #root main\[data-app-shell-main-surface\]\s*\{\s*background: transparent !important;/, "The main surface must not apply the scrim a second time.");
-assert.match(css, /#root \[data-composer-body\]\s*\{\s*background: rgb\(0 0 0 \/ \.38\) !important;/, "Composer and summary surfaces should use the same translucent black material.");
+assert.match(css, /#root \[data-composer-body\]\s*\{\s*background: var\(--ds-composer-surface\) !important;/, "Composer and summary surfaces should use the same shell-colored translucent material.");
 
 function createStyleDeclaration() {
   const values = new Map();
@@ -736,6 +736,26 @@ assert.equal(explicit.nodes.has("codex-dream-skin-style"), false);
 assert.equal(explicit.window.__CODEX_DREAM_SKIN_STATE__, undefined);
 
 console.log("PASS: renderer honors adaptive art metadata, fallback, and cleanup behavior.");
+
+const frame = { pixels: [220, 40, 40, 255], naturalWidth: 1, naturalHeight: 1 };
+const palette = createFixture({ video: "background.mp4", videoBytes: 1,
+  colors: { accent: "#010203" }, explicitColorKeys: ["accent"] }, { analysisFixture: frame });
+let sampleTime = 0;
+palette.context.performance = { now: () => sampleTime };
+vm.runInNewContext(palette.payload, palette.context);
+palette.window.__CODEX_DREAM_SKIN_STATE__.setVideo({ name: "background.mp4", size: 1 });
+const playingVideo = palette.nodes.get("codex-dream-skin-video");
+const currentAccent = () => palette.rootStyle.values.get("--ds-green");
+const warm = currentAccent();
+assert.notEqual(warm, "#010203");
+frame.pixels = [40, 40, 220, 255];
+playingVideo.dispatchEvent("timeupdate");
+assert.equal(currentAccent(), warm);
+sampleTime += 2100;
+playingVideo.dispatchEvent("timeupdate");
+assert.notEqual(currentAccent(), warm);
+playingVideo.dispatchEvent("error");
+assert.equal(currentAccent(), "#010203");
 
 const videoFixture = createFixture({ id: "video", video: "background.mp4", videoKey: "fixture", videoBytes: 1 });
 vm.runInNewContext(videoFixture.payload, videoFixture.context);
