@@ -23,6 +23,8 @@ In a standalone Chromium fixture, the production renderer applied the image to t
 
 Verification now compares the artwork and video fingerprints and the stylesheet revision using a small expectation record. An eight-sample local comparison with a synthetic 4K PNG and 240 MiB MP4 measured a 127.2 ms median to build the full injection payload and 104.8 ms to prepare the verification record. Both paths validated the same image and MP4 bytes. These timings cover preparation within the verifier.
 
+A separate real-app baseline came from one completed launch of Codex 26.1201.41126 with the Xskin 1.9.16 video-palette runtime. The official Codex Dock entry and legacy login observer were active. The launch record matched the live Codex process and reported the wallpaper mask at 7.64 seconds, the first decoded 1920 × 1080 video frame at 9.36 seconds, and completed verification with progressing video at 10.76 seconds. Use this as a baseline for the installed configuration. The timing record covers the surviving app process; it cannot establish how many app processes were started.
+
 ## Windows 1.6.0 — Original-app automatic startup
 
 Validated on 2026-10-22 on Windows with the registered Microsoft Store `OpenAI.Codex` package 26.1016.6573.0.
