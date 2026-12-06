@@ -243,7 +243,6 @@ async function importMedia(file) {
       } catch { throw fail("image_conversion"); }
       const image = await fs.readFile(path.join(directory, imageName));
       if (!readImageMetadata(image, ".jpg") || image.length > 16 * 1024 * 1024) throw fail("image_conversion");
-      await writeStartupPreview(directory, imageName);
       await fs.unlink(uploaded);
     }
     await fs.chmod(path.join(directory, imageName), 0o600);
@@ -268,11 +267,7 @@ async function applySelection(id, existingOnly = false) {
   const configPath = path.join(themeRoot, "theme.json");
   const files = [selected.config.image, selected.config.video].filter(Boolean);
   if (!selected.config.video) {
-    const cached = startupPreviewName(selected.config.image);
-    const preview = await fs.access(path.join(selected.directory, cached)).then(() => cached, (error) => {
-      if (error.code !== "ENOENT") throw error;
-      return writeStartupPreview(selected.directory, selected.config.image);
-    });
+    const preview = await writeStartupPreview(selected.directory, selected.config.image);
     if (preview) files.push(preview);
   }
   let published = false;

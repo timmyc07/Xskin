@@ -4,6 +4,8 @@
 
 The launcher regression covers three cold launches with overlapping second clicks. Each produces one official activation request, one verified injector and one startup presentation. Paused and disabled launches omit the presentation. An already-open ordinary window is activated in place. Upgrade fixtures verify retirement of the owned LaunchAgent, rollback, and preservation of the existing runtime when the injector cannot be stopped safely.
 
+A signed native launcher in an isolated profile displayed its own artwork window on macOS. WindowServer observations confirmed that the window disappears when the ready signal arrives, closes at the startup deadline while the launcher is still running, and stays absent when the prepared artwork is missing. An older saved 4K MP4 theme with a separate fallback image was upgraded twice. It kept the original video bytes and saved mask, generated one 1440 × 810 first-frame poster, and reused that poster on the second upgrade.
+
 An isolated Apple Silicon launcher benchmark ran ten launches per version and media type. It used the same ready-signal fixture, a saved image and a synthetic 3840 × 2160 H.264 file. The launcher used a 1440-pixel JPEG prepared from the video’s first frame. Times are median / p90.
 
 | Media | 1.9.15 launcher duration | 1.10.0 launcher duration | 1.10.0 requests startup panel presentation |
