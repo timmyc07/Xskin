@@ -370,19 +370,25 @@ for (const mode of ['verify', 'once']) for (const reload of [false, true]) {
   let publications = 0;
   let writes = 0;
   let reloads = 0;
+  let payloads = 0;
+  let expectations = 0;
   const oneShot = vm.runInNewContext(`(${oneShotFunction})`, {
     TokenUsageReader: class {}, SKIN_VERSION:'fixture',
     connectCodexTargets:async () => [{target:{id:'fixture'},session:{close() {}, async send(method) {
       assert.equal(method, 'Page.reload');
       reloads += 1;
     }},probe:{surface:'codex'}}],
-    loadPayload:async () => ({theme:{}}), applyToSession:async () => {writes += 1;},
+    loadPayload:async () => {payloads += 1; return {theme:{}};},
+    loadVerificationExpectation:async () => {expectations += 1; return {theme:{}};},
+    applyToSession:async () => {writes += 1;},
     updateUsageOverlay:async () => {publications += 1;},
     waitForVerifiedSession:async () => ({pass:true}),
     setTimeout:callback => {callback();}, console:{log() {}}, process:{},
   });
   await oneShot({mode, reload});
   assert.equal(reloads, Number(reload));
+  assert.equal(payloads, Number(mode === "once"), "Read-only verification should not build an injection payload.");
+  assert.equal(expectations, Number(mode === "verify"));
   assert.equal(writes, mode === 'once' ? 1 + Number(reload) : 0,
     'Verify, including reload, must not overwrite an in-flight change with a saved theme snapshot.');
   assert.equal(publications, mode === 'once' ? 1 : 0,

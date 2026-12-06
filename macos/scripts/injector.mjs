@@ -511,27 +511,44 @@ function invalidateStaticPayloadAssets() {
   staticPayloadAssets = null;
 }
 
-export async function loadPayload(themeDir) {
-  const startedAt = performance.now();
-  const [staticAssets, loaded] = await Promise.all([
-    loadStaticPayloadAssets(),
-    loadTheme(themeDir),
-  ]);
-  const { css, template, tokenOverlay } = staticAssets;
+function styleRevisionFor(css) {
+  return createHash("sha256").update(css).digest("hex").slice(0, 20);
+}
+
+async function loadPayloadMedia(themeDir) {
+  const loaded = await loadTheme(themeDir);
   const { art, extension, theme, video } = loaded;
-  const styleRevision = createHash("sha256").update(css).digest("hex").slice(0, 20);
   const artMetadata = readImageMetadata(art, extension);
   if (!artMetadata) {
     throw new Error("Theme image metadata is invalid or exceeds the 16384px / 50MP safety limit");
   }
-  const artKey = createHash("sha256").update(art).digest("hex").slice(0, 20);
   theme.artMetadata = artMetadata;
-  theme.artKey = artKey;
+  theme.artKey = createHash("sha256").update(art).digest("hex").slice(0, 20);
   if (video) {
     theme.videoKey = video.key.slice(0, 20);
     theme.videoBytes = video.size;
     loaded.videoSource.key = theme.videoKey;
   }
+  return loaded;
+}
+
+export async function loadVerificationExpectation(themeDir) {
+  const [css, { theme }] = await Promise.all([
+    fs.readFile(path.join(root, "assets", "dream-skin.css"), "utf8"),
+    loadPayloadMedia(themeDir),
+  ]);
+  return { theme, styleRevision: styleRevisionFor(css) };
+}
+
+export async function loadPayload(themeDir) {
+  const startedAt = performance.now();
+  const [staticAssets, loaded] = await Promise.all([
+    loadStaticPayloadAssets(),
+    loadPayloadMedia(themeDir),
+  ]);
+  const { css, template, tokenOverlay } = staticAssets;
+  const { art, extension, theme, video } = loaded;
+  const styleRevision = styleRevisionFor(css);
   const mime = extension === ".jpg" || extension === ".jpeg" ? "image/jpeg"
     : extension === ".webp" ? "image/webp" : "image/png";
   const artDataUrl = `data:${mime};base64,${art.toString("base64")}`;
@@ -805,6 +822,7 @@ async function verifySession(session) {
       installed: document.documentElement.classList.contains('codex-dream-skin'),
       version: window.__CODEX_DREAM_SKIN_STATE__?.version ?? null,
       themeId: window.__CODEX_DREAM_SKIN_STATE__?.themeId ?? null,
+      artKey: window.__CODEX_DREAM_SKIN_STATE__?.artKey ?? null,
       videoKey: window.__CODEX_DREAM_SKIN_STATE__?.videoKey ?? null,
       stylePresent: Boolean(document.getElementById('codex-dream-skin-style')),
       styleRevision: document.getElementById('codex-dream-skin-style')?.dataset?.dreamSkinStyleRevision ?? null,
@@ -877,6 +895,7 @@ export async function waitForVerifiedSession(session, timeoutMs, expectedTheme, 
     lastResult = await verifySession(session);
     // A previous, healthy background can remain visible while the next injector starts.
     lastResult.themeMatches = lastResult.themeId === expectedTheme.id
+      && (expectedTheme.artKey === undefined || lastResult.artKey === expectedTheme.artKey)
       && Boolean(lastResult.video) === Boolean(expectedTheme.video)
       && lastResult.videoKey === (expectedTheme.videoKey ?? null);
     lastResult.pass &&= lastResult.themeMatches;
@@ -985,7 +1004,14 @@ async function capture(session, outputPath) {
 async function runOneShot(options) {
   const usageReader = new TokenUsageReader();
   const connected = await connectCodexTargets(options.port, options.timeoutMs);
-  const loaded = options.mode !== "remove" || options.reload ? await loadPayload(options.themeDir) : null;
+  let loaded = null;
+  try {
+    if (options.mode === "verify") loaded = await loadVerificationExpectation(options.themeDir);
+    else if (options.mode === "once" || options.reload) loaded = await loadPayload(options.themeDir);
+  } catch (error) {
+    for (const { session } of connected) session.close();
+    throw error;
+  }
   const results = [];
   let screenshotCaptured = false;
   let presentationPending = options.startupSignal;

@@ -19,6 +19,10 @@ A second benchmark retained the installed official Codex 26.1201.41126 app and b
 
 For a real Dock run, match `startupArtworkRequestedAtMs` in `direct-launch.log` with `requestedAt` in `direct-launch-timing.json`. From that timestamp, measure `startupArtworkPresentedAtMs`, `frames.interfaceReadyAt` (the first verified observation of the visible composer), and `frames.videoFrameReadyAt` (the decoded frame). The timing file selects the renderer that released the startup view and falls back to a verified visible surface. Reduce Motion hands off to the poster without waiting on a video frame.
 
+In a standalone Chromium fixture, the production renderer applied the image to the synthetic Home route, rejected previous artwork with the same theme ID, and advanced the original 3840 × 2160 MP4 on the synthetic task route. A browser-dispatched click reached the fixture control through the skin. A separate read-only check on the currently installed Xskin 1.9.16 session verified the visible composer, mask, and progressing video on the existing Codex route.
+
+Verification now compares the artwork and video fingerprints and the stylesheet revision using a small expectation record. An eight-sample local comparison with a synthetic 4K PNG and 240 MiB MP4 measured a 127.2 ms median to build the full injection payload and 104.8 ms to prepare the verification record. Both paths validated the same image and MP4 bytes. These timings cover preparation within the verifier.
+
 ## Windows 1.6.0 — Original-app automatic startup
 
 Validated on 2026-10-22 on Windows with the registered Microsoft Store `OpenAI.Codex` package 26.1016.6573.0.

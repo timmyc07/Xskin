@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { MAX_VIDEO_BYTES, inspectVideo, copyVideo, validateVideoName } from "../scripts/video-file.mjs";
-import { attachVideoToSession, loadPayload, waitForVerifiedSession } from "../scripts/injector.mjs";
+import { attachVideoToSession, loadPayload, loadVerificationExpectation, waitForVerifiedSession } from "../scripts/injector.mjs";
 
 const run = promisify(execFile);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -101,6 +101,8 @@ try {
   assert.ok(prepared.video.endsWith(".mp4"));
   assert.equal(prepared.appearance, "dark");
   const loaded = await loadPayload(themeDir);
+  const expectation = await loadVerificationExpectation(themeDir);
+  assert.deepEqual(expectation, { theme: loaded.theme, styleRevision: loaded.styleRevision });
   assert.equal(loaded.videoBytes, mp4.length);
   assert.ok(!loaded.payload.includes("data:video/mp4;base64,"), "Original video bytes must not inflate the CDP payload");
   assert.equal(loaded.videoSource.size, mp4.length);
@@ -277,6 +279,11 @@ try {
   delete rendererState.videoKey;
   rendererState.wallpaper = true;
   assert.equal((await waitForVerifiedSession(rendererSession, 250, expectedImageTheme)).pass, true, "The selected image verifies after the previous video is removed.");
+  rendererState.artKey = "old-artwork";
+  assert.equal((await waitForVerifiedSession(rendererSession, 250, { ...expectedImageTheme, artKey: "saved-artwork" })).pass, false,
+    "The same theme ID cannot verify a renderer that still displays previous artwork.");
+  rendererState.artKey = "saved-artwork";
+  assert.equal((await waitForVerifiedSession(rendererSession, 250, { ...expectedImageTheme, artKey: "saved-artwork" })).pass, true);
   maskGradient = true;
   assert.equal((await waitForVerifiedSession(rendererSession, 250, expectedImageTheme)).pass, false, "A directional mask cannot pass as a uniform full-window mask.");
   maskGradient = false;

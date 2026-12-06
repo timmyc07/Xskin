@@ -1009,6 +1009,7 @@
     mediaQuery,
     mediaHandler,
     artUrl,
+    artKey: THEME.artKey,
     surface: SURFACE,
     videoKey: THEME.videoKey,
     wallpaper: WALLPAPER,
