@@ -28,7 +28,7 @@ INJECTOR_JOB_LABEL="com.openai.codex-dream-skin-studio.injector"
 AUTOSTART_JOB_LABEL="com.openai.codex-dream-skin-studio.autostart"
 AUTOSTART_AGENT_PATH="$HOME/Library/LaunchAgents/$AUTOSTART_JOB_LABEL.plist"
 EXPECTED_CODEX_TEAM_ID="${CODEX_EXPECTED_TEAM_ID:-2DC432GLL2}"
-SKIN_VERSION="1.9.15"
+SKIN_VERSION="1.10.0"
 
 fail() {
   local message="$*"
@@ -184,29 +184,6 @@ codex_is_running() {
   [ -n "$(codex_main_pids)" ]
 }
 
-new_codex_launch_matches() {
-  local pid="$1" expected_start="$2" elapsed
-  case "$pid" in ''|*[!0-9]*) return 1 ;; esac
-  [ -n "$expected_start" ] && [ "$(process_started_at "$pid")" = "$expected_start" ] || return 1
-  [ "$(codex_main_pids)" = "$pid" ] || return 1
-  [ "$(/bin/ps -p "$pid" -o comm= 2>/dev/null)" = "$CODEX_EXE" ] || return 1
-  elapsed="$(/bin/ps -p "$pid" -o etime= 2>/dev/null | /usr/bin/awk '{$1=$1; print}')"
-  case "$elapsed" in 00:0[0-9]|00:1[0-4]) return 0 ;; *) return 1 ;; esac
-}
-
-stop_new_codex_launch() {
-  local pid="$1" expected_start="$2" deadline
-  new_codex_launch_matches "$pid" "$expected_start" || fail "The fresh Codex process identity changed; automatic apply was skipped."
-  "$PROJECT_ROOT/bin/CodexLauncher" --quit-new-launch "$CODEX_BUNDLE" "$pid" \
-    || fail "The fresh Codex process could not be asked to quit."
-  deadline=$((SECONDS + 15))
-  while process_is_live "$pid" && [ "$(process_started_at "$pid")" = "$expected_start" ]; do
-    [ "$SECONDS" -lt "$deadline" ] || fail "Codex declined to quit; automatic apply will not force it to close."
-    /bin/sleep 0.25
-  done
-  ! codex_is_running || fail "Another Codex session appeared; automatic apply was stopped."
-}
-
 process_started_at() {
   /bin/ps -p "$1" -o lstart= 2>/dev/null | /usr/bin/awk '{$1=$1; print}'
 }
@@ -329,8 +306,7 @@ cdp_http_ready() {
 
 verified_cdp_endpoint() {
   local port="$1"
-  port_belongs_to_codex "$port" || return 1
-  cdp_http_ready "$port"
+  cdp_http_ready "$port" && port_belongs_to_codex "$port"
 }
 
 select_available_port() {
@@ -427,6 +403,33 @@ write_state() {
     fs.writeFileSync(temporary, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
     fs.renameSync(temporary, file);
   ' "$STATE_PATH" "$SKIN_VERSION" "$port" "$injector_pid" "$injector_started_at" "$INJECTOR" "$NODE" "$node_ver" "$bundle" "$exe" "$app_ver" "$team" "$PROJECT_ROOT" "$THEME_DIR" "$codex_pid" "$(/usr/bin/uname -m)"
+}
+
+write_paused_state() {
+  "$NODE" -e '
+    const fs = require("node:fs");
+    const file = process.argv[1];
+    const port = Number(process.argv[2]);
+    const themeDir = process.argv[3];
+    const root = process.argv[4];
+    let prev = {};
+    try { prev = JSON.parse(fs.readFileSync(file, "utf8")); } catch {}
+    const state = {
+      ...prev,
+      schemaVersion: 4,
+      session: "paused",
+      port,
+      injectorPid: 0,
+      injectorStartedAt: "",
+      themeDir,
+      projectRoot: root,
+      pausedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+    const temporary = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(temporary, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
+    fs.renameSync(temporary, file);
+  ' "$STATE_PATH" "$1" "$THEME_DIR" "$PROJECT_ROOT"
 }
 
 stop_recorded_injector() {
@@ -531,7 +534,7 @@ stop_recorded_injector() {
 }
 
 launch_injector_daemon() {
-  local port="$1"
+  local port="$1" codex_pid="$2"
   local pid=""
   : > "$INJECTOR_LOG"
   : > "$INJECTOR_ERROR_LOG"
@@ -541,10 +544,10 @@ launch_injector_daemon() {
   pid="$("$NODE" -e '
     const fs = require("node:fs");
     const { spawn } = require("node:child_process");
-    const [injector, port, theme, log, errorLog] = process.argv.slice(1);
+    const [injector, port, theme, log, errorLog, codexPid] = process.argv.slice(1);
     const stdout = fs.openSync(log, "a");
     const stderr = fs.openSync(errorLog, "a");
-    const child = spawn(process.execPath, [injector, "--watch", "--port", port, "--theme-dir", theme], {
+    const child = spawn(process.execPath, [injector, "--watch", "--port", port, "--theme-dir", theme, "--codex-pid", codexPid], {
       detached: true,
       cwd: require("node:path").dirname(log),
       stdio: ["ignore", stdout, stderr],
@@ -553,9 +556,8 @@ launch_injector_daemon() {
     fs.closeSync(stderr);
     child.once("error", error => { console.error(error.message); process.exitCode = 1; });
     child.once("spawn", () => { child.unref(); process.stdout.write(String(child.pid)); });
-  ' "$INJECTOR" "$port" "$THEME_DIR" "$INJECTOR_LOG" "$INJECTOR_ERROR_LOG")" \
+  ' "$INJECTOR" "$port" "$THEME_DIR" "$INJECTOR_LOG" "$INJECTOR_ERROR_LOG" "$codex_pid")" \
     || fail "The injector could not launch. See $INJECTOR_ERROR_LOG"
-  /bin/sleep 0.08
   if [ -n "$pid" ] && /bin/kill -0 "$pid" 2>/dev/null; then
     printf '%s\n' "$pid"
     return 0
@@ -641,10 +643,11 @@ hot_reapply_theme() {
     return 0
   fi
   stop_recorded_injector 2>/dev/null || return 1
-  inj_pid="$(launch_injector_daemon "$port")"
+  codex_pid="$(codex_main_pids 2>/dev/null | /usr/bin/head -n 1)"
+  [ -n "$codex_pid" ] || return 1
+  inj_pid="$(launch_injector_daemon "$port" "$codex_pid")"
   /bin/kill -0 "$inj_pid" 2>/dev/null || return 1
   started_at="$(process_started_at "$inj_pid")"
-  codex_pid="$(codex_main_pids 2>/dev/null | /usr/bin/head -n 1)"
   [ -n "$started_at" ] || started_at="$(/bin/date)"
   write_state "$port" "$inj_pid" "$started_at" "${codex_pid:-0}"
   return 0
@@ -664,7 +667,7 @@ launch_codex_with_cdp() {
   : > "$APP_ERROR_LOG"
   release_codex_launchd_job
   # A successful LaunchServices request can precede PID visibility; wait_for_cdp owns readiness.
-  /usr/bin/open -na "$CODEX_BUNDLE" --args \
+  /usr/bin/open -a "$CODEX_BUNDLE" --args \
     --remote-debugging-address=127.0.0.1 \
     --remote-debugging-port="$port" \
     >>"$APP_LOG" 2>>"$APP_ERROR_LOG"
@@ -672,7 +675,7 @@ launch_codex_with_cdp() {
 
 launch_codex_normally() {
   release_codex_launchd_job
-  /usr/bin/open -na "$CODEX_BUNDLE"
+  /usr/bin/open -a "$CODEX_BUNDLE"
 }
 
 activate_codex() {

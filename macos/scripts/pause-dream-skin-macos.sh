@@ -50,30 +50,7 @@ if [ "$DEBUG_READY" = "true" ]; then
   REMOVED="true"
 fi
 
-"$NODE" -e '
-  const fs = require("node:fs");
-  const file = process.argv[1];
-  const port = Number(process.argv[2]);
-  const themeDir = process.argv[3];
-  const root = process.argv[4];
-  let prev = {};
-  try { prev = JSON.parse(fs.readFileSync(file, "utf8")); } catch {}
-  const state = {
-    ...prev,
-    schemaVersion: 4,
-    session: "paused",
-    port,
-    injectorPid: 0,
-    injectorStartedAt: "",
-    themeDir,
-    projectRoot: root,
-    pausedAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
-  };
-  const temporary = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(temporary, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
-  fs.renameSync(temporary, file);
-' "$STATE_PATH" "$PORT" "$THEME_DIR" "$PROJECT_ROOT"
+write_paused_state "$PORT"
 
 if [ "$REMOVED" = "true" ]; then
   printf 'Codex Dream Skin paused (skin removed; Codex left running). Port %s may still be in debug mode.\n' "$PORT"

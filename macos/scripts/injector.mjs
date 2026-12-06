@@ -11,7 +11,7 @@ import { setTimeout as delay } from "node:timers/promises";
 const scriptPath = fileURLToPath(import.meta.url);
 const here = path.dirname(scriptPath);
 const root = path.resolve(here, "..");
-const SKIN_VERSION = "1.9.15";
+const SKIN_VERSION = "1.10.0";
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 const CDP_ID_PATTERN = /^[A-Za-z0-9._-]{1,200}$/;
 const MAX_CONFIG_BYTES = 1024 * 1024;
@@ -26,6 +26,8 @@ function parseArgs(argv) {
     screenshot: null,
     reload: false,
     prepareFirstFrame: false,
+    startupSignal: false,
+    codexPid: null,
     themeDir: null,
   };
   for (let i = 0; i < argv.length; i += 1) {
@@ -41,6 +43,8 @@ function parseArgs(argv) {
     else if (arg === "--theme-dir") options.themeDir = path.resolve(argv[++i]);
     else if (arg === "--reload") options.reload = true;
     else if (arg === "--prepare-first-frame") options.prepareFirstFrame = true;
+    else if (arg === "--startup-signal") options.startupSignal = true;
+    else if (arg === "--codex-pid") options.codexPid = Number(argv[++i]);
     else throw new Error(`Unknown argument: ${arg}`);
   }
   if (!Number.isInteger(options.port) || options.port < 1024 || options.port > 65535) {
@@ -48,6 +52,9 @@ function parseArgs(argv) {
   }
   if (!Number.isFinite(options.timeoutMs) || options.timeoutMs < 250 || options.timeoutMs > 120000) {
     throw new Error(`Invalid timeout: ${options.timeoutMs}`);
+  }
+  if (options.codexPid !== null && (!Number.isSafeInteger(options.codexPid) || options.codexPid < 2)) {
+    throw new Error("Invalid Codex process ID");
   }
   return options;
 }
@@ -241,6 +248,7 @@ async function probeSession(session) {
       markers,
       surface,
       readyState: document.readyState,
+      visible: !document.hidden,
       codex: Boolean(surface),
     };
   })()`);
@@ -857,11 +865,12 @@ async function verifySession(session) {
   })()`);
 }
 
-export async function waitForVerifiedSession(session, timeoutMs, expectedTheme, prepareFirstFrame = false, expectedStyleRevision) {
+export async function waitForVerifiedSession(session, timeoutMs, expectedTheme, prepareFirstFrame = false, expectedStyleRevision, onPresentation) {
   const deadline = Date.now() + timeoutMs;
   let lastResult;
   let previousVideoTime = null;
   let previousVideoQuality = null;
+  let rendererReadyAt = null;
   while (Date.now() < deadline) {
     lastResult = await verifySession(session);
     // A previous, healthy background can remain visible while the next injector starts.
@@ -873,7 +882,6 @@ export async function waitForVerifiedSession(session, timeoutMs, expectedTheme, 
     lastResult.usageHealthy = lastResult.usageDeferred || !lastResult.usageOverlay?.mounted || (
       Number.isFinite(lastResult.usageOverlay.lastReceivedAt) && lastResult.usageOverlay.availability !== "reconnecting"
     );
-    lastResult.pass &&= lastResult.usageHealthy;
     if (expectedStyleRevision !== undefined) {
       lastResult.styleMatches = lastResult.styleRevision === expectedStyleRevision;
       lastResult.pass &&= lastResult.styleMatches;
@@ -897,6 +905,13 @@ export async function waitForVerifiedSession(session, timeoutMs, expectedTheme, 
         card.opacity !== null && Math.abs(card.opacity - (expectedTheme.maskOpacity ?? 0.62)) < 0.005);
       lastResult.pass &&= lastResult.maskMatches;
     }
+    if (onPresentation && lastResult.pass && lastResult.surface !== "dot" && lastResult.startupFrames?.documentHidden === false) {
+      rendererReadyAt = Date.now();
+      onPresentation();
+      onPresentation = null;
+    }
+    if (rendererReadyAt !== null && lastResult.startupFrames) lastResult.startupFrames.rendererReadyAt = rendererReadyAt;
+    lastResult.pass &&= lastResult.usageHealthy;
     const quality = lastResult.video?.quality;
     const measurable = lastResult.themeMatches && typeof lastResult.videoKey === "string" &&
       lastResult.video?.ready === true && lastResult.video.paused === false && lastResult.video.suspended === false &&
@@ -966,6 +981,13 @@ async function runOneShot(options) {
   const loaded = options.mode !== "remove" || options.reload ? await loadPayload(options.themeDir) : null;
   const results = [];
   let screenshotCaptured = false;
+  let presentationPending = options.startupSignal;
+  const presentsArtwork = ({ probe }) => Number(probe.visible && probe.surface !== "dot");
+  if (presentationPending) connected.sort((left, right) => presentsArtwork(right) - presentsArtwork(left));
+  const signalPresentation = () => {
+    presentationPending = false;
+    process.stderr.write("XSKIN_STARTUP_READY\n");
+  };
 
   for (const { target, session, probe } of connected) {
     try {
@@ -982,7 +1004,8 @@ async function runOneShot(options) {
       if (options.mode === "once") await updateUsageOverlay(session, usageReader);
       const result = options.mode === "remove"
         ? await verifyRemovedSession(session)
-        : await waitForVerifiedSession(session, options.timeoutMs, loaded.theme, options.prepareFirstFrame, loaded.styleRevision);
+        : await waitForVerifiedSession(session, options.timeoutMs, loaded.theme, options.prepareFirstFrame, loaded.styleRevision,
+          presentationPending ? signalPresentation : undefined);
       results.push({ targetId: target.id, surface: probe.surface, result });
 
       if (options.screenshot && !screenshotCaptured) {
@@ -1154,6 +1177,13 @@ async function runWatch(options) {
 
   try {
     while (!stopping) {
+      if (options.codexPid) {
+        try { process.kill(options.codexPid, 0); }
+        catch (error) {
+          if (error.code === "ESRCH") break;
+          throw error;
+        }
+      }
       let targets = [];
       try {
         targets = await listAppTargets(options.port, discovery.signal);

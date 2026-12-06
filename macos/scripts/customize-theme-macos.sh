@@ -73,6 +73,10 @@ else
   trap - EXIT
 fi
 
+# The native launcher only reads already prepared startup artwork.
+/usr/bin/find "$THEME_DIR" -maxdepth 1 -type f -name 'startup-preview-*.jpg' -delete
+"$NODE" "$SCRIPT_DIR/startup-poster.mjs" "$THEME_DIR" >/dev/null
+
 if [ "$APPLY_NOW" = "true" ]; then
   "$SCRIPT_DIR/start-dream-skin-macos.sh" --port 9341
 fi

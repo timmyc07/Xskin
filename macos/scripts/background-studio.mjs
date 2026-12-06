@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { loadTheme } from "./injector.mjs";
+import { prepareSavedVideoPoster, startupPreviewName, writeStartupPreview, writeVideoPoster } from "./startup-poster.mjs";
 import { copyVideo, MAX_VIDEO_BYTES } from "./video-file.mjs";
 import { readImageMetadata, MAX_IMAGE_DIMENSION, MAX_IMAGE_PIXELS } from "./image-metadata.mjs";
 
@@ -24,7 +25,7 @@ const messages = Object.freeze({
   imported: "Media imported. Review the preview before applying the background.",
   applied: "Background applied. Playback and layout checks passed.",
   mask_updated: "Full-window mask applied. Playback and layout checks passed.",
-  autostart_enabled: "Official Codex launches apply the saved background with one graceful reopen.",
+  autostart_enabled: "Codex in the Dock launches with your saved background.",
   autostart_disabled: "Automatic backgrounds are off. The current background is unchanged.",
   paused: "Background paused. Codex was left running and saved settings were preserved.",
   resumed: "Saved background resumed. Codex was left running and automatic startup preferences were preserved.",
@@ -220,12 +221,14 @@ async function importMedia(file) {
       await fs.writeFile(uploaded, bytes, { flag: "wx", mode: 0o600 });
     }
     const { raw, extension: posterExtension, imagePath } = await loadTheme(themeRoot);
-    const imageName = `background-studio-${id}${video ? posterExtension : ".jpg"}`;
+    let imageName = `background-studio-${id}${video ? posterExtension : ".jpg"}`;
     const config = { ...raw, id: `custom-studio-${id}`, name, image: imageName, appearance: "dark", layout: "wallpaper", art: { safeArea: "none", taskMode: "ambient", focusX: 0.5, focusY: 0.5 } };
     if (video) {
       config.video = `background-studio-${id}.mp4`;
       await fs.rename(uploaded, path.join(directory, config.video));
-      await fs.copyFile(imagePath, path.join(directory, imageName));
+      const poster = await writeVideoPoster(directory, config.video);
+      if (poster) imageName = config.image = poster;
+      else await fs.copyFile(imagePath, path.join(directory, imageName));
     } else {
       delete config.video;
       let stdout;
@@ -240,6 +243,7 @@ async function importMedia(file) {
       } catch { throw fail("image_conversion"); }
       const image = await fs.readFile(path.join(directory, imageName));
       if (!readImageMetadata(image, ".jpg") || image.length > 16 * 1024 * 1024) throw fail("image_conversion");
+      await writeStartupPreview(directory, imageName);
       await fs.unlink(uploaded);
     }
     await fs.chmod(path.join(directory, imageName), 0o600);
@@ -258,15 +262,25 @@ async function applySelection(id, existingOnly = false) {
   const startArgs = existingOnly ? ["--existing-only", "--reuse-watcher"] : [];
   const selected = await selectedMedia();
   if (!selected || id !== selected.public.id) throw fail("select_media");
-  await loadTheme(selected.directory);
+  const staged = await loadTheme(selected.directory);
+  if (staged.raw.video) selected.config.image = await prepareSavedVideoPoster(staged.assetsRoot, staged.raw);
   const previous = (await loadTheme(themeRoot)).raw;
   const configPath = path.join(themeRoot, "theme.json");
+  const files = [selected.config.image, selected.config.video].filter(Boolean);
+  if (!selected.config.video) {
+    const cached = startupPreviewName(selected.config.image);
+    const preview = await fs.access(path.join(selected.directory, cached)).then(() => cached, (error) => {
+      if (error.code !== "ENOENT") throw error;
+      return writeStartupPreview(selected.directory, selected.config.image);
+    });
+    if (preview) files.push(preview);
+  }
   let published = false;
   let journaled = false;
   try {
     await beginTransaction(previous, { ...selected.config, maskOpacity: previous.maskOpacity ?? DEFAULT_MASK_OPACITY });
     journaled = true;
-    for (const file of [selected.config.image, selected.config.video].filter(Boolean)) {
+    for (const file of files) {
       const temporary = path.join(themeRoot, `${file}.${randomUUID()}.tmp`);
       try {
         await fs.copyFile(path.join(selected.directory, file), temporary, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE);
@@ -290,7 +304,7 @@ async function applySelection(id, existingOnly = false) {
     }
     if (restored) {
       if (journaled) await fs.unlink(transactionPath).catch(() => {});
-      for (const file of [selected.config.image, selected.config.video].filter(Boolean)) {
+      for (const file of files) {
         if (![previous.image, previous.video].includes(file)) await fs.unlink(path.join(themeRoot, file)).catch(() => {});
       }
     }
@@ -298,8 +312,8 @@ async function applySelection(id, existingOnly = false) {
   }
   await fs.unlink(selectionPath);
   await fs.rm(selected.directory, { recursive: true, force: true });
-  for (const file of [previous.image, previous.video].filter(Boolean)) {
-    if (file.startsWith("background-") && path.basename(file) === file && ![selected.config.image, selected.config.video].includes(file)) await fs.unlink(path.join(themeRoot, file)).catch(() => {});
+  for (const file of [previous.image, previous.video, startupPreviewName(previous.image)].filter(Boolean)) {
+    if (/^(background-|startup-preview-)/.test(file) && path.basename(file) === file && !files.includes(file)) await fs.unlink(path.join(themeRoot, file)).catch(() => {});
   }
   return "applied";
 }

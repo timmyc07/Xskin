@@ -5,11 +5,9 @@
 | Entry | Cold launch with automatic backgrounds enabled |
 |---|---|
 | Codex (Xskin) | The shortcut starts the official app with the background connection on its first launch. On macOS, the locked shortcut delegates signature validation, interrupted-operation recovery and startup to the same script. |
-| Official app icon | The macOS LaunchAgent receives a native launch notification. The Windows per-user monitor checks candidates every second. An eligible, newly opened ordinary session gets one graceful reopen so the app can establish the background connection. A declined quit leaves the app running. |
+| Official app icon | macOS Finder and Spotlight open the official app normally. On Windows, the opted-in per-user monitor can apply the background to a fresh ordinary launch through a graceful reopen. |
 
-Two community animation launchers use a dedicated entry for the first launch. The macOS launcher uses Launch Services and the Windows launcher activates the registered package. [macOS launcher source](https://github.com/panding999/codex-startup-animation/blob/c743c2b5eceaa7be9dc511d23a1a77f7c4ce6248/extension/run.mjs) · [Windows launcher source](https://github.com/lilhuu/Codex-Startup-Windows/blob/10d986ca532564a7546c32838567eb01e94ef2dd/windows/launch.ps1)
-
-AutoSkin also handles the official icon on macOS. Its watcher polls, waits through a grace period and limits restarts. Xskin uses native notifications on macOS and checks each fresh launch before handing it off. [AutoSkin watcher source](https://github.com/Finderchangchang/codex-autoskin/blob/b021bf2244371848e2dbe6c39352b05ad4adf9d6/scripts/watch-dream-skin.sh)
+Two community animation launchers use a dedicated entry for the first launch. The macOS Xskin launcher pins a reversible Dock entry, presents the selected artwork before the renderer is ready, and starts the official bundle via Launch Services. The startup preview reuses the still image or a prepared MP4 first frame, with fades disabled by Reduce Motion. A separate launcher for macOS also uses Launch Services and the Windows launcher activates the registered package. [macOS launcher source](https://github.com/panding999/codex-startup-animation/blob/c743c2b5eceaa7be9dc511d23a1a77f7c4ce6248/extension/run.mjs) · [Windows launcher source](https://github.com/lilhuu/Codex-Startup-Windows/blob/10d986ca532564a7546c32838567eb01e94ef2dd/windows/launch.ps1)
 
 ## Desktop appearance and wallpaper startup (1.9.13)
 
@@ -17,7 +15,7 @@ Both platforms inherit the host UI font. Wallpaper mode reveals the image or vid
 
 The community [CodeFace](https://github.com/sundy-li/CodeFace) project integrates theme management into Settings, while [Codex Startup Windows](https://github.com/lilhuu/Codex-Startup-Windows) offers a separate skippable startup sequence. Xskin keeps its existing studio and animates the wallpaper mask in the renderer.
 
-macOS **1.9.12** applies the saved background when Codex opens during login before the launch observer is ready. Enabling or updating Xskin leaves an already-open Codex session running.
+Historically, macOS **1.9.12** applied the saved background when Codex opens during login before the launch observer is ready. Enabling or updating Xskin leaves an already-open Codex session running.
 
 macOS/plugin and Windows **1.9.12** include the 1.9.6 fix for a runtime-upgrade and Apply failure caused by treating a hidden, intentionally suspended Dot video as failed playback. Only that hidden surface defers decoding and clipping checks; visible windows still verify playback, and all surfaces retain theme, stylesheet and mask validation. Embedded reapplication retains the existing watcher, including during transaction recovery. Windows standalone/plugin downloads and checksums are available under [windows-v1.9.12](https://github.com/timmyc07/Xskin/releases/tag/windows-v1.9.12).
 

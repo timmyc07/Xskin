@@ -87,7 +87,7 @@ The panel shares saved media and preferences with the standalone app on the same
 - **Windows:** extract the complete standalone ZIP and open **Install Xskin.exe** or **xskin.exe**. Keep the accompanying DLLs, `data`, `scripts` and `assets` together. For **More → Xskin**, also install the [Windows Codex plugin](windows/README.en.md#embedded-studio). Flutter and Node.js are bundled.
 - **macOS:** install the [Codex plugin](docs/in-app-studio.md#install-or-update-locally), then open **More → Xskin** inside Codex. The standalone **Xskin.app** remains available; move it to Applications to use it. Packaged users need no separate Node.js, package manager or Xcode.
 
-If the macOS panel reports **No background connection is available**, enable **Apply when official Codex opens**, fully quit Codex, then reopen the official app. That fresh launch gracefully reopens once to establish the background connection. Return to Xskin and apply your pending selection. Opening the panel alone does not enable automatic startup. See [first-use connection requirements](docs/in-app-studio.md#applying-without-interrupting-the-current-app).
+If the macOS panel reports **No background connection is available**, enable **Apply background from the Dock**, quit Codex, then open it from the Dock once. Return to Xskin and apply your pending selection. See [first-use connection requirements](docs/in-app-studio.md#applying-without-interrupting-the-current-app).
 
 > The macOS app uses an ad-hoc signature and has not been notarized with Apple Developer ID. macOS may show a source verification warning. Download from this project's Release page and review the [user guide](docs/background-panel.md).
 
@@ -113,7 +113,7 @@ Video preview starts paused so you can inspect it when needed. Background playba
 
 ### Pick up where you left off
 
-macOS 1.9.15 keeps the **official Codex app** as its normal entry: an enabled background service gracefully reopens each new ordinary launch once to apply the saved background and overlay. Xskin can stay closed. The optional `~/Applications/Codex (Xskin).app` starts directly with the background connection and avoids that reopen. Opening the embedded panel alone does not enable automatic startup; Apply and mask changes require an existing verified background connection.
+On macOS 1.10.0, enable **Apply background from the Dock** to pin a reversible **Codex (Xskin)** entry with the Codex icon. One click launches official Codex with the saved theme. During cold startup, Xskin shows the selected image or the MP4’s prepared first frame. Opening official Codex from Finder or Spotlight uses its regular launch.
 
 On Windows, Apply and Resume repair an enabled login monitor that has stopped or is missing. Pending media is preserved. It also includes the shared studio, retained original-media previews, six presets, watcher reuse and hidden Dot verification fixes. Explicitly enable **Apply when official Codex opens** to start the per-user login monitor; future fresh ordinary launches gracefully reopen once. Existing, paused and debugging sessions are skipped. Codex (Xskin) remains the direct-launch option. See [Windows parity and validation](docs/windows-parity.md).
 
@@ -159,7 +159,7 @@ The debugging connection binds only to the loopback address. Xskin remains an ex
 | Interface languages | English, Traditional Chinese, Simplified Chinese, and Japanese |
 
 - Releases are platform-specific: **windows-v1.9.14** for Windows x64 standalone/plugin and **v1.9.14** for macOS arm64/plugin. The Windows app is unsigned; use the project's official Release files and verify their SHA-256 checksums.
-- Both platforms support the optional Codex (Xskin) direct entry and an explicitly enabled official-app entry with one graceful reopen per fresh launch.
+- macOS uses a reversible Dock entry for single-launch backgrounds. Windows offers the managed shortcut and an opt-in official-launch monitor.
 - Automated macOS tests and Windows runner/Flutter checks passed. Three physical cold starts, login/Store-update checks and complete official-app Home/task visual inspection remain pending; see the [validation report](docs/platforms.md#2026-10-23-overlay-layout-validation). CDP/CSS authorization remains unconfirmed.
 - A cold start still needs application loading and media decoding. Startup time depends on app state, media, and hardware; no fixed latency is guaranteed. See the [measured startup results](docs/startup-verification.md).
 - Codex updates may change the interface or launch behavior and affect background application. Disable automatic apply and report version details if problems occur.
@@ -192,7 +192,7 @@ cd macos
 npm test
 ```
 
-Windows and macOS 1.9.4 support official-app launches through their explicitly enabled service with one graceful reopen; existing/paused sessions are skipped. Codex (Xskin) remains optional. CDP/CSS injection authorization remains unconfirmed; unchanged official files do not establish permission. Include system, Codex and Xskin versions in reports, without private chats, media or credentials.
+On macOS, use **Apply background from the Dock** for a single launch. On Windows, use **Codex (Xskin)** or enable official-launch monitoring. Include the system, Codex, and Xskin versions in reports. Keep private chats, media, and credentials out of reports.
 
 </details>
 

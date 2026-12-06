@@ -30,6 +30,11 @@ export const translations = {
   autostartHint: ["On this computer, each future ordinary Codex launch gracefully reopens once. Existing and paused sessions are left alone. This panel can stay closed.", "這台電腦之後每次一般啟動 Codex，會正常重開一次。既有與暫停中的工作階段保持不變，面板不必開啟。", "这台电脑之后每次普通启动 Codex，会正常重开一次。现有与暂停中的会话保持不变，面板无需打开。", "このコンピューターでは今後の通常起動時に Codex を一度開き直します。起動済み・一時停止中のセッションは維持されます。この画面は閉じて構いません。"],
   serviceUnavailable: ["Automatic backgrounds are enabled, but the service needs attention. Try enabling it again.", "自動套用已啟用，但服務需要修復，請重新啟用。", "自动应用已启用，但服务需要修复，请重新启用。", "自動適用は有効ですが、サービスの確認が必要です。一度オフにして再度オンにしてください。"],
   connectionHint: ["If applying or resuming is unavailable, enable automatic backgrounds, fully quit Codex, then reopen the official app. Its new launch reopens once to connect. Your settings are kept.", "若無法套用或恢復，請先啟用自動套用，再完整退出並重新開啟官方 Codex。新啟動會正常重開一次建立連線，設定會保留。", "若无法应用或恢复，请先启用自动应用，再完全退出并重新打开官方 Codex。新启动会正常重开一次建立连接，设置会保留。", "適用・再開ができない場合は自動適用をオンにし、Codex を完全終了して公式アプリを開き直してください。新規起動時に一度開き直して接続します。設定は保持されます。"],
+  autostartDock: ["Apply background from the Dock", "從 Dock 啟動時套用背景", "从程序坞启动时应用背景", "Dock から起動するときに背景を適用"],
+  autostartHintDock: ["Click Codex in the Dock to launch with the saved background. Xskin can stay closed.", "點擊 Dock 上的 Codex，即可一次開啟並套用已儲存背景。Xskin 面板可以關閉。", "点击程序坞上的 Codex，即可一次打开并应用已保存背景。Xskin 面板可以关闭。", "Dock の Codex をクリックすると保存した背景で起動します。Xskin は閉じて構いません。"],
+  connectionHintDock: ["To connect, enable Dock startup, quit Codex, then open it from the Dock.", "若需要建立連線，請開啟 Dock 啟動設定，完整退出 Codex，再從 Dock 開啟。", "若需要建立连接，请开启程序坞启动设置，完全退出 Codex，再从程序坞打开。", "接続するには、Dock 起動をオンにして Codex を完全終了し、Dock から開いてください。"],
+  connectionNeededDock: ["No background connection is available. Enable Dock startup, quit Codex, then open it from the Dock.", "目前沒有背景連線。請開啟 Dock 啟動設定，完整退出 Codex，再從 Dock 開啟。", "当前没有背景连接。请开启程序坞启动设置，完全退出 Codex，再从程序坞打开。", "背景用の接続がありません。Dock 起動をオンにし、Codex を完全終了して Dock から開いてください。"],
+  changeRestoredDock: ["Previous settings were restored and pending media was kept. To reconnect, quit Codex and open it from the Dock.", "已還原儲存設定，並保留待套用素材。若要重新連線，請退出 Codex，再從 Dock 開啟。", "已恢复保存的设置，并保留待应用素材。若要重新连接，请退出 Codex，再从程序坞打开。", "保存した設定に戻し、未適用の素材は保持しました。再接続するには、Codex を終了して Dock から開いてください。"],
   pause: ["Pause background", "暫停背景", "暂停背景", "背景を一時停止"],
   resume: ["Resume saved background", "恢復已儲存背景", "恢复已保存背景", "保存した背景を再開"],
   connecting: ["Connecting to Xskin…", "正在連接 Xskin…", "正在连接 Xskin…", "Xskin に接続中…"],
@@ -56,7 +61,8 @@ export const translations = {
   recover: ["Recover interrupted change", "復原中斷的變更", "恢复中断的更改", "中断した変更を復元"],
   recovered: ["Interrupted change recovered. Check the current settings before applying.", "已復原中斷的變更，請確認目前設定後再套用。", "已恢复中断的更改，请确认当前设置后再应用。", "中断した変更を復元しました。現在の設定を確認してから適用してください。"],
 };
-export function translate(key, language = "en") {
+export function translate(key, language = "en", platform) {
   const index = Math.max(0, ["en", "zh-Hant", "zh-Hans", "ja"].indexOf(language));
-  return translations[key]?.[index] ?? key;
+  const entry = (platform === "macos" ? translations[`${key}Dock`] : undefined) ?? translations[key];
+  return entry?.[index] ?? key;
 }

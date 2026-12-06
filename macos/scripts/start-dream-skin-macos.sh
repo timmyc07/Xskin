@@ -19,11 +19,10 @@ DIRECT_LAUNCH="false"
 EXISTING_ONLY="false"
 REUSE_WATCHER="false"
 HOT_REUSED_WATCHER="false"
-STARTUP_PID=""
-STARTUP_STARTED_AT=""
-AUTOMATIC_HANDOFF="false"
 VERIFY_OUTPUT=""
-REQUESTED_AT="$(/bin/date +%s)"
+REQUESTED_AT="${XSKIN_STARTUP_REQUESTED_AT_MS:-$(/bin/date +%s)000}"
+STARTUP_SIGNAL="false"
+exec 3>/dev/null
 finish_start() {
   [ -z "$VERIFY_OUTPUT" ] || /bin/rm -f "$VERIFY_OUTPUT"
 }
@@ -35,7 +34,6 @@ while [ "$#" -gt 0 ]; do
     --direct-launch) DIRECT_LAUNCH="true"; shift ;;
     --existing-only) EXISTING_ONLY="true"; shift ;;
     --reuse-watcher) REUSE_WATCHER="true"; shift ;;
-    --restart-new-launch) STARTUP_PID="${2:-}"; STARTUP_STARTED_AT="${3:-}"; AUTOMATIC_HANDOFF="true"; DIRECT_LAUNCH="true"; shift 3 ;;
     *) fail "Unknown start argument: $1" ;;
   esac
 done
@@ -53,16 +51,17 @@ if [ -e "$THEME_DIR/.studio-transaction.json" ] || [ -L "$THEME_DIR/.studio-tran
   fi
 fi
 
-if [ "$DIRECT_LAUNCH" = true ] && [ "$AUTOMATIC_HANDOFF" = false ]; then
-  if [ ! -f "$STATE_ROOT/shortcut-enabled" ] || { [ -f "$STATE_PATH" ] && [ "$(state_field session)" = paused ]; }; then
+if [ "$DIRECT_LAUNCH" = true ]; then
+  if [ ! -f "$STATE_ROOT/shortcut-enabled" ]; then
     if codex_is_running; then activate_codex; else launch_codex_normally; fi
     exit 0
   fi
   if codex_is_running; then
-    port="$(state_field port)" || fail "The saved Xskin connection is unavailable. Fully quit Codex and retry Codex (Xskin)."
-    verified_cdp_endpoint "$port" || fail "Fully quit Codex, then open Codex (Xskin). Your app was left running."
-    if ! current_injector_is_running "$port"; then
-      hot_reapply_theme "$port" || fail "The Xskin connection could not be repaired. Your app was left running."
+    if [ -f "$STATE_PATH" ] && [ "$(state_field session)" != paused ]; then
+      port="$(state_field port)"
+      if verified_cdp_endpoint "$port" && ! current_injector_is_running "$port"; then
+        hot_reapply_theme "$port" || fail "The Xskin connection could not be repaired. Your app was left running."
+      fi
     fi
     activate_codex
     exit 0
@@ -72,6 +71,15 @@ fi
 if [ "$PORT_EXPLICIT" = "false" ] && [ -f "$STATE_PATH" ]; then
   saved_port="$(state_field port)" || fail "Could not read the existing state port."
   [ -n "$saved_port" ] && PORT="$saved_port"
+fi
+
+# A paused Dock launch opens regular-looking Codex and keeps Resume available.
+if [ "$DIRECT_LAUNCH" = true ] && [ -f "$STATE_PATH" ] && [ "$(state_field session)" = paused ]; then
+  PORT="$(select_available_port "$PORT")"
+  launch_codex_with_cdp "$PORT"
+  wait_for_cdp "$PORT" || fail "The paused Codex launch did not establish a verified loopback connection."
+  write_paused_state "$PORT"
+  exit 0
 fi
 
 DEBUG_READY="false"
@@ -86,22 +94,7 @@ if [ "$REUSE_WATCHER" = "true" ] && [ "$DEBUG_READY" = "true" ] && current_injec
   INJECTOR_PID="$(state_field injectorPid)"
 fi
 
-if [ "$AUTOMATIC_HANDOFF" = true ]; then
-  . "$SCRIPT_DIR/autostart-dream-skin-macos.sh"
-  check_autostart_agent
-  [ -f "$AUTOSTART_AGENT_PATH" ] && [ -f "$STATE_ROOT/shortcut-enabled" ] \
-    || fail "Automatic apply is disabled."
-  [ ! -f "$STATE_PATH" ] || [ "$(state_field session)" != paused ] || fail "Automatic apply is paused."
-  new_codex_launch_matches "$STARTUP_PID" "$STARTUP_STARTED_AT" || fail "Automatic apply skipped an old or changed process."
-  [ "$DEBUG_READY" = false ] || exit 0
-  "$NODE" "$INJECTOR" --check-payload --theme-dir "$THEME_DIR" >/dev/null
-  if [ -f "$STATE_PATH" ]; then
-    stop_recorded_injector
-    /bin/rm -f "$STATE_PATH"
-  fi
-  PORT="$(select_available_port "$PORT")"
-  stop_new_codex_launch "$STARTUP_PID" "$STARTUP_STARTED_AT"
-elif codex_is_running && [ "$DEBUG_READY" = "false" ]; then
+if codex_is_running && [ "$DEBUG_READY" = "false" ]; then
   fail "Codex is already open without a verified Xskin connection. Fully quit Codex, then open Codex (Xskin). Your app was left running."
 fi
 
@@ -112,31 +105,29 @@ fi
 
 if [ "$HOT_REUSED_WATCHER" != "true" ]; then INJECTOR_PID=""; fi
 if [ "$DEBUG_READY" = "false" ]; then
-  [ "$AUTOMATIC_HANDOFF" = true ] || PORT="$(select_available_port "$PORT")"
+  PORT="$(select_available_port "$PORT")"
   printf 'Launching Codex with skin debug port %s…\n' "$PORT" >&2
+  if [ "$DIRECT_LAUNCH" = true ] && [ "${XSKIN_SHOW_STARTUP_ART:-}" = 1 ]; then
+    STARTUP_SIGNAL="true"
+    exec 3>&1
+    printf 'XSKIN_STARTUP_SHOW\n'
+  fi
   launch_codex_with_cdp "$PORT"
-  # Start probing immediately instead of waiting for the native window to finish loading.
-  if [ "$FOREGROUND_INJECTOR" != "true" ]; then
-    INJECTOR_PID="$(launch_injector_daemon "$PORT")"
-  fi
-  if ! wait_for_cdp "$PORT"; then
-    [ -z "$INJECTOR_PID" ] || /bin/kill -TERM "$INJECTOR_PID" 2>/dev/null || true
-    fail "Codex did not expose a verified loopback CDP endpoint on port $PORT within 45 seconds. See $APP_LOG and $APP_ERROR_LOG"
-  fi
+  wait_for_cdp "$PORT" \
+    || fail "Codex did not expose a verified loopback CDP endpoint on port $PORT within 45 seconds. See $APP_LOG and $APP_ERROR_LOG"
 fi
 
+CODEX_PID="$(codex_main_pids | /usr/bin/head -n 1)"
+[ -n "$CODEX_PID" ] || fail "Codex quit before the background connection was ready."
 if [ "$FOREGROUND_INJECTOR" = "true" ]; then
-  exec "$NODE" "$INJECTOR" --watch --port "$PORT" --theme-dir "$THEME_DIR"
+  exec "$NODE" "$INJECTOR" --watch --port "$PORT" --theme-dir "$THEME_DIR" --codex-pid "$CODEX_PID"
 fi
 
 if [ -z "$INJECTOR_PID" ]; then
-  INJECTOR_PID="$(launch_injector_daemon "$PORT")"
+  INJECTOR_PID="$(launch_injector_daemon "$PORT" "$CODEX_PID")"
 fi
-/bin/sleep 0.15
-/bin/kill -0 "$INJECTOR_PID" 2>/dev/null || fail "The injector exited during startup. See $INJECTOR_ERROR_LOG"
 INJECTOR_STARTED_AT="$(process_started_at "$INJECTOR_PID")"
 [ -n "$INJECTOR_STARTED_AT" ] || fail "Could not record the injector process start time."
-CODEX_PID="$(codex_main_pids | /usr/bin/head -n 1)"
 write_state "$PORT" "$INJECTOR_PID" "$INJECTOR_STARTED_AT" "$CODEX_PID"
 
 # Require real renderer and video playback verification before reporting success.
@@ -144,7 +135,8 @@ VERIFY_OUTPUT="$(/usr/bin/mktemp "${TMPDIR:-/tmp}/dream-skin-verify.XXXXXX")"
 /bin/chmod 600 "$VERIFY_OUTPUT"
 verify_args=(--verify --port "$PORT" --theme-dir "$THEME_DIR" --timeout-ms 20000)
 [ "$DIRECT_LAUNCH" != "true" ] || verify_args+=(--prepare-first-frame)
-if "$NODE" "$INJECTOR" "${verify_args[@]}" >"$VERIFY_OUTPUT" 2>/dev/null; then
+[ "$STARTUP_SIGNAL" != "true" ] || verify_args+=(--startup-signal)
+if "$NODE" "$INJECTOR" "${verify_args[@]}" >"$VERIFY_OUTPUT" 2>&3; then
   verify_code=0
 else
   verify_code=$?
@@ -152,7 +144,7 @@ fi
 if [ "$verify_code" -ne 0 ]; then
   # One more force inject before giving up
   "$NODE" "$INJECTOR" --once --port "$PORT" --theme-dir "$THEME_DIR" --timeout-ms 15000 >/dev/null 2>&1 || true
-  if "$NODE" "$INJECTOR" "${verify_args[@]}" >"$VERIFY_OUTPUT" 2>/dev/null; then
+  if "$NODE" "$INJECTOR" "${verify_args[@]}" >"$VERIFY_OUTPUT" 2>&3; then
     verify_code=0
   else
     verify_code=$?
@@ -180,7 +172,7 @@ if [ "$DIRECT_LAUNCH" = "true" ]; then
     const [verify, output, requestedAt] = process.argv.slice(1);
     const result = JSON.parse(fs.readFileSync(verify, "utf8")).targets.find(item => item.result.pass)?.result;
     if (!result) process.exit(1);
-    fs.writeFileSync(output, JSON.stringify({ requestedAt: Number(requestedAt) * 1000, verifiedAt: Date.now(), frames: result.startupFrames, video: result.video, mask: result.wallpaperMask }) + "\n", {mode: 0o600});
+    fs.writeFileSync(output, JSON.stringify({ requestedAt: Number(requestedAt), verifiedAt: Date.now(), frames: result.startupFrames, video: result.video, mask: result.wallpaperMask }) + "\n", {mode: 0o600});
   ' "$VERIFY_OUTPUT" "$STATE_ROOT/direct-launch-timing.json" "$REQUESTED_AT"
 fi
 

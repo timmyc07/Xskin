@@ -26,7 +26,7 @@ trap '/bin/rm -rf "$TEMPORARY"' EXIT
 /bin/mkdir -p "$PROJECT_ROOT/bin"
 /usr/bin/xcrun swiftc -parse-as-library -O \
   -target "$(/usr/bin/uname -m)-apple-macos13.0" \
-  -module-cache-path "$TEMPORARY/module-cache" -framework AppKit \
+  -module-cache-path "$TEMPORARY/module-cache" -framework AppKit -framework AVFoundation \
   "$PROJECT_ROOT/native/DirectLauncher.swift" "$PROJECT_ROOT/native/Localization.swift" \
   -o "$TEMPORARY/CodexLauncher"
 /usr/bin/codesign --force --sign - --timestamp=none "$TEMPORARY/CodexLauncher" >&2

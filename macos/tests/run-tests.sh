@@ -330,7 +330,7 @@ DUMMY_PID="$(/usr/bin/env HOME="$DAEMON_HOME" NODE="$NODE" /bin/bash -c '
   INJECTOR_LOG="$3/injector.log"
   INJECTOR_ERROR_LOG="$3/injector-error.log"
   INJECTOR_JOB_LABEL="$4"
-  launch_injector_daemon 19341
+  launch_injector_daemon 19341 "$$"
 ' _ "$ROOT" "$DAEMON_STUB" "$DAEMON_HOME" "$TEST_INJECTOR_JOB_LABEL")"
 DAEMON_PGID="$(/bin/ps -p "$DUMMY_PID" -o pgid= | /usr/bin/awk '{$1=$1; print}')"
 [ "$DUMMY_PID" = "$DAEMON_PGID" ] || { printf 'The daemon did not detach from its launcher.\n' >&2; exit 1; }

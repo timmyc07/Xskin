@@ -7,14 +7,13 @@ PORT=9341
 CREATE_LAUNCHERS="true"
 LAUNCH_AFTER_INSTALL="true"
 IN_PLACE="false"
-AUTOSTART_ON_FIRST_INSTALL="true"
 PREPARE_ONLY="false"
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --port) PORT="${2:-}"; shift 2 ;;
     --no-launchers) CREATE_LAUNCHERS="false"; shift ;;
     --no-launch) LAUNCH_AFTER_INSTALL="false"; shift ;;
-    --prepare-only) PREPARE_ONLY="true"; AUTOSTART_ON_FIRST_INSTALL="false"; CREATE_LAUNCHERS="false"; LAUNCH_AFTER_INSTALL="false"; shift ;;
+    --prepare-only) PREPARE_ONLY="true"; CREATE_LAUNCHERS="false"; LAUNCH_AFTER_INSTALL="false"; shift ;;
     --in-place) IN_PLACE="true"; shift ;;
     *) fail "Unknown installer argument: $1" ;;
   esac
@@ -25,7 +24,7 @@ case "$PORT" in ''|*[!0-9]*) fail "Invalid port: $PORT" ;; esac
 deploy_project() {
   local temporary="$INSTALL_ROOT.installing.$$"
   local previous="$INSTALL_ROOT.previous.$$"
-  local resume_watcher="false" resume_port="" startup_enabled="false"
+  local resume_watcher="false" resume_port="" legacy_agent_loaded="false"
   local target="gui/$(/usr/bin/id -u)/$AUTOSTART_JOB_LABEL"
   trap '/bin/rm -rf "$INSTALL_ROOT.installing.$$"' EXIT
   /bin/rm -rf "$temporary"
@@ -44,18 +43,11 @@ deploy_project() {
   if [ -f "$THEME_DIR/theme.json" ]; then
     "$NODE" "$temporary/scripts/injector.mjs" --check-payload --theme-dir "$THEME_DIR" >/dev/null
   fi
-  if [ -e "$INSTALL_ROOT" ] && [ ! -f "$STATE_ROOT/shortcut-setup-complete" ]; then
-    /usr/bin/touch "$STATE_ROOT/shortcut-setup-complete"
-  fi
-  if [ -f "$STATE_ROOT/shortcut-enabled" ] || [ -f "$AUTOSTART_AGENT_PATH" ]; then
-    startup_enabled="true"
-  fi
   . "$SCRIPT_DIR/autostart-dream-skin-macos.sh"
-  if [ -f "$AUTOSTART_AGENT_PATH" ]; then
-    check_autostart_agent
-    if ! /bin/launchctl bootout "$target" 2>/dev/null; then
-      ! /bin/launchctl print "$target" >/dev/null 2>&1 || fail "Could not stop automatic startup for the update."
-    fi
+  check_autostart_agent
+  if [ -f "$AUTOSTART_AGENT_PATH" ] && /bin/launchctl print "$target" >/dev/null 2>&1; then
+    /bin/launchctl bootout "$target" || fail "Could not stop the old Codex launch observer for the update."
+    legacy_agent_loaded="true"
   fi
   if [ -f "$STATE_PATH" ]; then
     resume_port="$(state_field port)"
@@ -63,7 +55,7 @@ deploy_project() {
       resume_watcher="true"
     fi
     if ! stop_recorded_injector; then
-      [ "$startup_enabled" != "true" ] || "$INSTALL_ROOT/scripts/autostart-dream-skin-macos.sh" enable
+      [ "$legacy_agent_loaded" != "true" ] || /bin/launchctl bootstrap "gui/$(/usr/bin/id -u)" "$AUTOSTART_AGENT_PATH"
       fail "Could not stop the recorded injector; the installed runtime was preserved."
     fi
   fi
@@ -74,20 +66,18 @@ deploy_project() {
   if /bin/mv "$temporary" "$INSTALL_ROOT" &&
     "$INSTALL_ROOT/scripts/install-dream-skin-macos.sh" "${install_args[@]}" &&
     { [ "$resume_watcher" != "true" ] || "$INSTALL_ROOT/scripts/start-dream-skin-macos.sh" --port "$resume_port" --existing-only; }; then
+    retire_legacy_autostart
     /bin/rm -rf "$previous"
   else
     if [ -f "$STATE_PATH" ]; then
       stop_recorded_injector || fail "Update failed and the new injector could not stop; both runtimes were preserved."
     fi
-    if [ -f "$AUTOSTART_AGENT_PATH" ]; then
-      check_autostart_agent
-      if ! /bin/launchctl bootout "$target" 2>/dev/null; then
-        ! /bin/launchctl print "$target" >/dev/null 2>&1 || fail "Update failed and automatic startup could not stop; both runtimes were preserved."
-      fi
-    fi
     /bin/rm -rf "$INSTALL_ROOT"
-    [ -e "$previous" ] && /bin/mv "$previous" "$INSTALL_ROOT"
-    [ "$startup_enabled" != "true" ] || "$INSTALL_ROOT/scripts/autostart-dream-skin-macos.sh" enable
+    if [ -e "$previous" ]; then
+      /bin/mv "$previous" "$INSTALL_ROOT"
+      "$INSTALL_ROOT/scripts/setup-direct-launch.sh" --install
+    fi
+    [ "$legacy_agent_loaded" != "true" ] || /bin/launchctl bootstrap "gui/$(/usr/bin/id -u)" "$AUTOSTART_AGENT_PATH"
     # Older runtimes reject this flag; preserve the restored files rather than risk reopening Codex.
     if [ "$resume_watcher" = "true" ] && ! "$INSTALL_ROOT/scripts/start-dream-skin-macos.sh" --port "$resume_port" --existing-only; then
       fail "The previous runtime was restored, but its background connection could not resume safely. Use explicit Apply to reconnect; saved media and settings were preserved."
@@ -115,6 +105,10 @@ if [ ! -f "$THEME_DIR/theme.json" ]; then
 fi
 [ -f "$CONFIG_PATH" ] || fail "Codex config not found: $CONFIG_PATH. Launch Codex once, close it, and rerun the installer."
 "$NODE" "$INJECTOR" --check-payload --theme-dir "$THEME_DIR" >/dev/null
+# Recovery compares the live manifest with the journal byte-for-byte as JSON.
+if [ ! -e "$THEME_DIR/.studio-transaction.json" ] && [ ! -L "$THEME_DIR/.studio-transaction.json" ]; then
+  "$NODE" "$SCRIPT_DIR/startup-poster.mjs" "$THEME_DIR" >/dev/null
+fi
 if [ "$PREPARE_ONLY" != "true" ]; then
   "$NODE" "$SCRIPT_DIR/theme-config.mjs" install "$CONFIG_PATH" "$THEME_BACKUP_PATH"
 fi
@@ -150,15 +144,11 @@ if [ "$CREATE_LAUNCHERS" = "true" ]; then
   write_launcher "$HOME/Desktop/Codex Dream Skin - Restore.command" "exec $restore_script --restore-base-theme --restart-codex"
 fi
 
-# Preserve disabled preferences; enabled 1.8.0 shortcuts migrate to native-app monitoring.
-if [ -f "$AUTOSTART_AGENT_PATH" ] || [ -f "$STATE_ROOT/shortcut-enabled" ] || {
-  [ "$AUTOSTART_ON_FIRST_INSTALL" = "true" ] && [ ! -f "$STATE_ROOT/shortcut-setup-complete" ];
-}; then
-  "$SCRIPT_DIR/autostart-dream-skin-macos.sh" enable
-else
-  "$SCRIPT_DIR/setup-direct-launch.sh" --install
+"$SCRIPT_DIR/setup-direct-launch.sh" --install >/dev/null
+if [ "$IN_PLACE" = "false" ]; then
+  . "$SCRIPT_DIR/autostart-dream-skin-macos.sh"
+  retire_legacy_autostart
 fi
-/usr/bin/touch "$STATE_ROOT/shortcut-setup-complete"
 
 printf 'Codex Dream Skin Studio %s installed at %s for Codex %s using its signed Node.js %s.\n' \
   "$SKIN_VERSION" "$PROJECT_ROOT" "$CODEX_VERSION" "$NODE_VERSION"

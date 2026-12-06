@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.10.0
+
+- Enable Dock startup in Xskin to open official Codex once with the saved theme and wallpaper. Disabling it restores the prior Dock entry.
+- Show the selected artwork during startup. MP4 themes prepare a first-frame poster for the launch and hand it off to the original video. Reduce Motion uses a static preview.
+- Retire the macOS launch observer and stop the injector when its Codex session exits.
+
 ## 1.9.15 — 2026-12-03
 
 - Verified the signed runtime and live background on Codex Desktop 26.1123.92249 (build 32874) on Apple Silicon.

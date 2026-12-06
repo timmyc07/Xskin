@@ -1,5 +1,18 @@
 # Startup verification
 
+## macOS 1.10.0 — Dock single-launch regression
+
+The launcher regression covers three cold launches with overlapping second clicks. Each produces one official activation request, one verified injector and one startup presentation. Paused and disabled launches omit the presentation. An already-open ordinary window is activated in place. Upgrade fixtures verify retirement of the owned LaunchAgent, rollback, and preservation of the existing runtime when the injector cannot be stopped safely.
+
+An isolated Apple Silicon launcher benchmark ran ten launches per version and media type. It used the same ready-signal fixture, a saved image and a synthetic 3840 × 2160 H.264 file. The launcher used a 1440-pixel JPEG prepared from the video’s first frame. Times are median / p90.
+
+| Media | 1.9.15 launcher duration | 1.10.0 launcher duration | 1.10.0 requests startup panel presentation |
+|---|---:|---:|---:|
+| Image | 773 / 776 ms | 741 / 785 ms | 34 / 38 ms |
+| 4K MP4 | 774 / 780 ms | 765 / 783 ms | 31 / 35 ms |
+
+The fixture sets the ready signal independently of either launcher. Total launcher CPU was about 20 ms in 1.9.15 and 70 ms in 1.10.0. The preview raised the launcher’s median peak resident memory from about 32 MiB to 58–60 MiB until it exited. Physical Dock activation of the signed-in official app, the Home and task visual checks, and end-to-end cold-launch and video timings require a desktop session where Codex can be closed between runs. The running Codex session was preserved.
+
 ## Windows 1.6.0 — Original-app automatic startup
 
 Validated on 2026-10-22 on Windows with the registered Microsoft Store `OpenAI.Codex` package 26.1016.6573.0.

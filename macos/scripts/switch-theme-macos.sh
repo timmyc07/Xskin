@@ -73,20 +73,26 @@ THEME_VIDEO="$("$NODE" -e 'process.stdout.write(JSON.parse(require("fs").readFil
 # injector performs the full schema, path, dimensions, and image checks.
 "$NODE" "$INJECTOR" --check-payload --theme-dir "$stage" >/dev/null \
   || fail "Theme pack failed validation: $THEME_ID"
+THEME_IMAGE="$("$NODE" "$SCRIPT_DIR/startup-poster.mjs" "$stage")"
 THEME_BYTES="$(/usr/bin/stat -f '%z' "$stage/$THEME_IMAGE")"
 [ "$THEME_BYTES" -gt 0 ] && [ "$THEME_BYTES" -le 16777216 ] \
   || fail "Theme image must be non-empty and no larger than 16 MB."
 /bin/chmod 600 "$stage/"*
+THEME_PREVIEW=""
 for entry in "$stage/"*; do
   [ -f "$entry" ] || continue
-  [ "$(/usr/bin/basename "$entry")" = "theme.json" ] && continue
+  case "${entry##*/}" in
+    "$THEME_IMAGE"|"${THEME_VIDEO:-.}") ;;
+    startup-preview-*.jpg) THEME_PREVIEW="${entry##*/}" ;;
+    *) continue ;;
+  esac
   /bin/mv -f "$entry" "$THEME_DIR/"
 done
 # theme.json is the commit marker: the watcher never observes a config that
 # references a partially copied image.
 /bin/mv -f "$stage/theme.json" "$THEME_DIR/theme.json"
 /usr/bin/find "$THEME_DIR" -maxdepth 1 -type f \
-  ! -name 'theme.json' ! -name "$THEME_IMAGE" ! -name "${THEME_VIDEO:-.}" -delete
+  ! -name 'theme.json' ! -name "$THEME_IMAGE" ! -name "${THEME_VIDEO:-.}" ! -name "${THEME_PREVIEW:-.}" -delete
 /bin/rm -rf "$stage"
 trap - EXIT
 

@@ -48,9 +48,8 @@ AUTOSTART_JOB_LABEL=fixture
 PORT=19341
 CREATE_LAUNCHERS=false
 LAUNCH_AFTER_INSTALL=false
-AUTOSTART_ON_FIRST_INSTALL=true
 PREPARE_ONLY=false
-if [ "$2" = fresh-prepare ]; then PREPARE_ONLY=true; AUTOSTART_ON_FIRST_INSTALL=false; fi
+if [ "$2" = fresh-prepare ]; then PREPARE_ONLY=true; fi
 NODE=/usr/bin/true
 export fixture
 mkdir -p "$PROJECT_ROOT/scripts" "$INSTALL_ROOT/scripts" "$THEME_DIR"
@@ -69,10 +68,10 @@ for directory in "$PROJECT_ROOT" "$INSTALL_ROOT"; do
 [ "$*" = '--port 19341 --existing-only' ] || exit 1
 printf 'resume:%s\n' "$(cat "$(dirname "$0")/../version")" >> "$fixture/events"
 START
-  cat > "$directory/scripts/autostart-dream-skin-macos.sh" <<'AUTO'
+  cat > "$directory/scripts/setup-direct-launch.sh" <<'SETUP'
 #!/bin/bash
-printf 'startup:%s\n' "$(cat "$(dirname "$0")/../version")" >> "$fixture/events"
-AUTO
+[ "$1" = --install ]
+SETUP
   chmod +x "$directory/scripts/"*.sh
  done
 if [ "$2" = rollback-legacy ]; then
@@ -83,12 +82,15 @@ cat > "$PROJECT_ROOT/scripts/injector.mjs" <<'JS'
 JS
 printf '{}' > "$THEME_DIR/theme.json"
 printf original > "$fixture/preferences"
-printf 'check_autostart_agent() { :; }\n' > "$PROJECT_ROOT/scripts/autostart-dream-skin-macos.sh"
+cat > "$PROJECT_ROOT/scripts/autostart-dream-skin-macos.sh" <<'AUTO'
+check_autostart_agent() { :; }
+retire_legacy_autostart() { /bin/rm -f "$AUTOSTART_AGENT_PATH"; }
+AUTO
 chmod +x "$PROJECT_ROOT/scripts/autostart-dream-skin-macos.sh"
 case "$2" in
   active|rollback|rollback-legacy|unknown) : > "$STATE_PATH"; : > "$AUTOSTART_AGENT_PATH" ;;
   paused) : > "$STATE_PATH" ;;
-  rollback-shortcut) : > "$STATE_ROOT/shortcut-enabled"; : > "$fixture/new-agent" ;;
+  rollback-shortcut) : > "$STATE_ROOT/shortcut-enabled"; : > "$AUTOSTART_AGENT_PATH" ;;
 esac
 case "$2" in rollback*) : > "$fixture/fail-install" ;; esac
 discover_codex_app() { :; }
@@ -100,7 +102,13 @@ state_field() { case "$1" in port) printf 19341 ;; session) if [ -e "$fixture/pa
 [ "$2" != paused ] || : > "$fixture/paused"
 verified_cdp_endpoint() { [ "$1" = 19341 ]; }
 stop_recorded_injector() { printf 'stop\n' >> "$fixture/events"; case "$fixture" in */unknown) return 1 ;; esac; }
-function /bin/launchctl() { case "$1" in bootout) printf 'bootout\n' >> "$fixture/events" ;; print) return 1 ;; esac; }
+function /bin/launchctl() {
+  case "$1" in
+    bootout) printf 'bootout\n' >> "$fixture/events" ;;
+    bootstrap) printf 'bootstrap\n' >> "$fixture/events" ;;
+    print) [ -f "$AUTOSTART_AGENT_PATH" ] ;;
+  esac
+}
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 deploy_project
 FIXTURE
@@ -113,11 +121,11 @@ done
 /usr/bin/grep -Fxq resume:new "$TEMPORARY/active/events"
 ! /usr/bin/grep -q resume: "$TEMPORARY/paused/events"
 ! /usr/bin/grep -q resume: "$TEMPORARY/fresh/events"
-[ -f "$TEMPORARY/active/startup.plist" ]
+[ ! -e "$TEMPORARY/active/startup.plist" ]
 if /bin/bash "$TEMPORARY/fixture.sh" "$TEMPORARY" rollback >/dev/null 2>&1; then exit 1; fi
 [ "$(cat "$TEMPORARY/rollback/installed/version")" = old ]
 /usr/bin/grep -Fxq resume:old "$TEMPORARY/rollback/events"
-/usr/bin/grep -Fxq startup:old "$TEMPORARY/rollback/events"
+/usr/bin/grep -Fxq bootstrap "$TEMPORARY/rollback/events"
 if /bin/bash "$TEMPORARY/fixture.sh" "$TEMPORARY" rollback-legacy >"$TEMPORARY/legacy-error" 2>&1; then exit 1; fi
 [ "$(cat "$TEMPORARY/rollback-legacy/installed/version")" = old ]
 [ "$(cat "$TEMPORARY/rollback-legacy/preferences")" = original ]
@@ -126,36 +134,14 @@ if /bin/bash "$TEMPORARY/fixture.sh" "$TEMPORARY" rollback-legacy >"$TEMPORARY/l
 if /bin/bash "$TEMPORARY/fixture.sh" "$TEMPORARY" rollback-shortcut >/dev/null 2>&1; then exit 1; fi
 [ "$(cat "$TEMPORARY/rollback-shortcut/installed/version")" = old ]
 /usr/bin/grep -Fxq bootout "$TEMPORARY/rollback-shortcut/events"
-/usr/bin/grep -Fxq startup:old "$TEMPORARY/rollback-shortcut/events"
+/usr/bin/grep -Fxq bootstrap "$TEMPORARY/rollback-shortcut/events"
 if /bin/bash "$TEMPORARY/fixture.sh" "$TEMPORARY" unknown >/dev/null 2>&1; then exit 1; fi
 [ "$(cat "$TEMPORARY/unknown/installed/version")" = old ]
 ! /usr/bin/grep -q install "$TEMPORARY/unknown/events"
-/usr/bin/sed -n '/^# Preserve disabled preferences/,/^fi$/p' "$ROOT/scripts/install-dream-skin-macos.sh" > "$TEMPORARY/startup-policy.sh"
-mkdir -p "$TEMPORARY/startup-policy/scripts" "$TEMPORARY/startup-policy/state"
-printf '#!/bin/bash\nprintf "enable\\n" >> "$FIXTURE_STARTUP_EVENTS"\n' > "$TEMPORARY/startup-policy/scripts/autostart-dream-skin-macos.sh"
-printf '#!/bin/bash\nprintf "direct\\n" >> "$FIXTURE_STARTUP_EVENTS"\n' > "$TEMPORARY/startup-policy/scripts/setup-direct-launch.sh"
-chmod +x "$TEMPORARY/startup-policy/scripts/"*.sh
-export FIXTURE_STARTUP_EVENTS="$TEMPORARY/startup-policy/events"
-for first_autostart in true false; do
-  for complete in true false; do
-    for enabled in true false; do
-      STATE_ROOT="$TEMPORARY/startup-policy/state"
-      SCRIPT_DIR="$TEMPORARY/startup-policy/scripts"
-      AUTOSTART_AGENT_PATH="$STATE_ROOT/agent.plist"
-      AUTOSTART_ON_FIRST_INSTALL="$first_autostart"
-      rm -f "$STATE_ROOT/shortcut-enabled" "$STATE_ROOT/shortcut-setup-complete" "$FIXTURE_STARTUP_EVENTS"
-      [ "$complete" != true ] || touch "$STATE_ROOT/shortcut-setup-complete"
-      [ "$enabled" != true ] || touch "$STATE_ROOT/shortcut-enabled"
-      . "$TEMPORARY/startup-policy.sh"
-      expected=direct
-      if [ "$enabled" = true ] || { [ "$first_autostart" = true ] && [ "$complete" = false ]; }; then expected=enable; fi
-      [ "$(cat "$FIXTURE_STARTUP_EVENTS")" = "$expected" ]
-    done
-  done
-done
 mkdir -p "$TEMPORARY/appearance/scripts" "$TEMPORARY/appearance/theme"
 printf '#!/bin/bash\nprintf "changed" > "$CONFIG_PATH"\n: > "$THEME_BACKUP_PATH"\n' > "$TEMPORARY/appearance/scripts/theme-config.mjs"
 printf '#!/bin/bash\nexit 0\n' > "$TEMPORARY/appearance/scripts/injector.mjs"
+printf '#!/bin/bash\nexit 0\n' > "$TEMPORARY/appearance/scripts/startup-poster.mjs"
 printf '{}' > "$TEMPORARY/appearance/theme/theme.json"
 /usr/bin/sed -n '/^# Installation backs up/,/^shell_quote()/p' "$ROOT/scripts/install-dream-skin-macos.sh" | /usr/bin/sed '$d' > "$TEMPORARY/appearance/prepare.sh"
 for prepare in true false; do

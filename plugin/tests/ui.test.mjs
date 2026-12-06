@@ -233,6 +233,11 @@ test("all four languages cover UI controls and announcements", async () => {
   assert.equal([...html.matchAll(/<option value="(?:en|zh-Hant|zh-Hans|ja)"/g)].length, 4);
   assert.match(html, /<video[^>]+controls[^>]+muted/);
   assert.doesNotMatch(html, /\bautoplay\b/);
+  for (const key of ["autostart", "autostartHint", "connectionHint", "connectionNeeded", "changeRestored"]) {
+    for (const language of LANGUAGES) {
+      assert.notEqual(translate(key, language, "macos"), translate(key, language, "windows"), `${key}/${language}`);
+    }
+  }
 });
 
 test("preview accepts only bounded media identities and releases media on hide or teardown", () => {

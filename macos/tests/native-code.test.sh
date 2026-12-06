@@ -5,10 +5,8 @@ TEMPORARY="$(/usr/bin/mktemp -d /tmp/xskin-native-tests.XXXXXX)"
 trap 'for pidfile in "$TEMPORARY/scripts/daemon-pids" "$TEMPORARY/recovery/daemon-pids"; do if [ -f "$pidfile" ]; then while read -r daemon; do /bin/kill -TERM "$daemon" 2>/dev/null || true; done < "$pidfile"; fi; done; /bin/rm -rf "$TEMPORARY"' EXIT
 /usr/bin/xcrun swiftc -parse-as-library -swift-version 5 -D LOCALIZATION_SELF_CHECK "$ROOT/native/Localization.swift" -o "$TEMPORARY/localization-check"
 "$TEMPORARY/localization-check"
-/usr/bin/xcrun swiftc -parse-as-library -swift-version 5 -framework AppKit "$ROOT/native/DirectLauncher.swift" "$ROOT/native/Localization.swift" -o "$TEMPORARY/launcher-check"
+/usr/bin/xcrun swiftc -parse-as-library -swift-version 5 -framework AppKit -framework AVFoundation "$ROOT/native/DirectLauncher.swift" "$ROOT/native/Localization.swift" -o "$TEMPORARY/launcher-check"
 "$TEMPORARY/launcher-check" --self-check
-if "$TEMPORARY/launcher-check" --quit-new-launch /unrelated -1 >/dev/null 2>&1; then exit 1; fi
-if "$TEMPORARY/launcher-check" --quit-new-launch /unrelated "$$" >/dev/null 2>&1; then exit 1; fi
 mkdir -p "$TEMPORARY/scripts/state"
 cp "$ROOT/scripts/direct-launch-macos.sh" "$ROOT/scripts/start-dream-skin-macos.sh" "$TEMPORARY/scripts/"
 cat > "$TEMPORARY/scripts/common-macos.sh" <<'STUB'
@@ -45,40 +43,47 @@ hot_reapply_theme() { [ ! -f "$SCRIPT_DIR/fail-repair" ] || return 1; printf 're
 current_injector_is_running() { [ ! -f "$SCRIPT_DIR/fail-repair" ]; }
 release_codex_launchd_job() { :; }
 stop_codex() { printf 'Unexpected official quit\n' >&2; exit 99; }
-new_codex_launch_matches() { [ "$1" = 321 ] && [ "$2" = FixtureStart ] && [ ! -f "$SCRIPT_DIR/stale-launch" ]; }
-stop_new_codex_launch() {
-  [ ! -f "$SCRIPT_DIR/decline-quit" ] || return 1
-  printf 'quit-new:%s\n' "$1" >> "$SCRIPT_DIR/events"
-  rm -f "$SCRIPT_DIR/running" "$SCRIPT_DIR/no-cdp"
-}
+
 STUB
-printf 'check_autostart_agent() { [ -f "$AUTOSTART_AGENT_PATH" ]; }\n' > "$TEMPORARY/scripts/autostart-dream-skin-macos.sh"
+/usr/bin/sed -n '/^write_paused_state()/,/^}/p' "$ROOT/scripts/common-macos.sh" >> "$TEMPORARY/scripts/common-macos.sh"
 cat > "$TEMPORARY/scripts/node" <<'NODE'
 #!/bin/bash
 [ "$1" != -e ] || exit 0
-if [ "${2:-}" = --check-payload ] && [ -f "$(dirname "$0")/bad-payload" ]; then exit 1; fi
 if [ "${2:-}" = --verify ] && [ -f "$(dirname "$0")/fail-verify" ]; then exit 2; fi
+for arg in "$@"; do [ "$arg" != --startup-signal ] || printf 'XSKIN_STARTUP_READY\n' >&2; done
 printf '{"targets":[{"result":{"pass":true}}]}\n'
 NODE
 chmod +x "$TEMPORARY/scripts/node"
 launch="$TEMPORARY/scripts/direct-launch-macos.sh"
-# Disabled and paused launchers keep their preference and use ordinary Codex.
+# Disabled launches are ordinary. Paused Dock launches keep Resume available without an injector.
 bash "$launch"
 [ "$(cat "$TEMPORARY/scripts/events")" = normal ]
 touch "$TEMPORARY/scripts/state/shortcut-enabled" "$TEMPORARY/scripts/paused"
 printf '{}' > "$TEMPORARY/scripts/state/state.json"
 rm "$TEMPORARY/scripts/running" "$TEMPORARY/scripts/events"
-bash "$launch"
-[ "$(cat "$TEMPORARY/scripts/events")" = normal ]
+XSKIN_SHOW_STARTUP_ART=1 bash "$launch" > "$TEMPORARY/paused-output"
+[ "$(cat "$TEMPORARY/scripts/events")" = launch ]
+[ ! -s "$TEMPORARY/paused-output" ]
 [ -f "$TEMPORARY/scripts/paused" ]
 rm "$TEMPORARY/scripts/paused"
 # Three isolated cold-start fixtures, with a repeated click after each launch.
 for attempt in 1 2 3; do
   rm -f "$TEMPORARY/scripts/running" "$TEMPORARY/scripts/events" "$TEMPORARY/scripts/state/state.json"
   : > "$TEMPORARY/scripts/checks"
-  bash "$launch"
-  [ "$(cat "$TEMPORARY/scripts/checks")" = verify ]
-  bash "$launch"
+  : > "$TEMPORARY/cold-output"
+  XSKIN_SHOW_STARTUP_ART=1 bash "$launch" > "$TEMPORARY/cold-output" &
+  primary=$!
+  # Start the second click once the first launch has the lock.
+  for wait in {1..100}; do
+    [ ! -s "$TEMPORARY/cold-output" ] || break
+    /bin/sleep 0.02
+  done
+  XSKIN_SHOW_STARTUP_ART=1 bash "$launch" > "$TEMPORARY/warm-output"
+  wait "$primary"
+  [ "$(grep -c '^XSKIN_STARTUP_SHOW$' "$TEMPORARY/cold-output")" = 1 ]
+  [ "$(grep -c '^XSKIN_STARTUP_READY$' "$TEMPORARY/cold-output")" = 1 ]
+  [ ! -s "$TEMPORARY/warm-output" ]
+  [ "$(cat "$TEMPORARY/scripts/checks")" = $'verify\nverify' ]
   [ "$(cat "$TEMPORARY/scripts/events")" = $'launch\ninject\nactivate' ]
 done
 # Failed repairs preserve the current official app and do not launch another injector.
@@ -90,29 +95,12 @@ rm "$TEMPORARY/scripts/fail-repair"
 # Ordinary existing windows and failed cold starts are never closed or reopened.
 touch "$TEMPORARY/scripts/no-cdp"
 rm -f "$TEMPORARY/scripts/events"
+XSKIN_SHOW_STARTUP_ART=1 bash "$launch" > "$TEMPORARY/ordinary-output"
+[ "$(cat "$TEMPORARY/scripts/events")" = activate ]
+[ ! -s "$TEMPORARY/ordinary-output" ]
+rm "$TEMPORARY/scripts/running" "$TEMPORARY/scripts/state/state.json" "$TEMPORARY/scripts/events"
 if bash "$launch" >/dev/null 2>&1; then exit 1; fi
-[ ! -e "$TEMPORARY/scripts/events" ]
-rm "$TEMPORARY/scripts/running" "$TEMPORARY/scripts/state/state.json"
-if bash "$launch" >/dev/null 2>&1; then exit 1; fi
-[ "$(cat "$TEMPORARY/scripts/events")" = $'launch\ninject' ]
-touch "$TEMPORARY/scripts/state/agent.plist"
-for attempt in 1 2 3; do
-  touch "$TEMPORARY/scripts/running" "$TEMPORARY/scripts/no-cdp"
-  rm -f "$TEMPORARY/scripts/events" "$TEMPORARY/scripts/state/state.json"
-  bash "$TEMPORARY/scripts/start-dream-skin-macos.sh" --restart-new-launch 321 FixtureStart
-  [ "$(cat "$TEMPORARY/scripts/events")" = $'quit-new:321\nlaunch\ninject' ]
-done
-for guard in paused stale-launch bad-payload decline-quit; do
-  rm -f "$TEMPORARY/scripts/events" "$TEMPORARY/scripts/state/state.json"
-  [ "$guard" != paused ] || printf '{}' > "$TEMPORARY/scripts/state/state.json"
-  touch "$TEMPORARY/scripts/running" "$TEMPORARY/scripts/no-cdp" "$TEMPORARY/scripts/$guard"
-  if bash "$TEMPORARY/scripts/start-dream-skin-macos.sh" --restart-new-launch 321 FixtureStart >/dev/null 2>&1; then exit 1; fi
-  [ ! -e "$TEMPORARY/scripts/events" ]
-  rm "$TEMPORARY/scripts/$guard"
-done
-rm -f "$TEMPORARY/scripts/events" "$TEMPORARY/scripts/state/shortcut-enabled"
-if bash "$TEMPORARY/scripts/start-dream-skin-macos.sh" --restart-new-launch 321 FixtureStart >/dev/null 2>&1; then exit 1; fi
-[ ! -e "$TEMPORARY/scripts/events" ]
+[ "$(cat "$TEMPORARY/scripts/events")" = launch ]
 # Resuming saved media never opens or reopens the official application.
 for state in closed ordinary connected; do
   rm -f "$TEMPORARY/scripts/events" "$TEMPORARY/scripts/running" "$TEMPORARY/scripts/no-cdp"
@@ -151,7 +139,7 @@ FIXTURE_NODE="${NODE:-/Applications/ChatGPT.app/Contents/Resources/cua_node/bin/
   const state = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
   if (state.session !== "paused" || state.injectorPid !== 0 || state.otherSetting !== "保留 🌙") process.exit(1);
 ' "$TEMPORARY/scripts/state/state.json"
-[ -f "$TEMPORARY/scripts/state/agent.plist" ] && [ -f "$TEMPORARY/scripts/state/shortcut-enabled" ]
+[ -f "$TEMPORARY/scripts/state/shortcut-enabled" ]
 
 # Exercise real state parsing, process identity and detached Node recovery; only
 # the official-app boundary is replaced, so this never opens or closes Codex.
@@ -175,7 +163,7 @@ discover_codex_app() { :; }
 require_macos_runtime() { NODE="$FIXTURE_NODE"; }
 codex_is_running() { return 0; }
 verified_cdp_endpoint() { [ "$1" = 19341 ]; }
-codex_main_pids() { printf 0; }
+codex_main_pids() { printf "%s" "$$"; }
 launch_codex_normally() { printf 'normal\n' >> "$STATE_ROOT/events"; }
 activate_codex() { printf 'activate\n' >> "$STATE_ROOT/events"; }
 RECOVERY
@@ -229,4 +217,3 @@ if recovery_launch >/dev/null 2>&1; then exit 1; fi
 /bin/kill -0 "$$"
 printf 'PASS: real state reads initialize Node; paused entries stay paused; healthy watchers are reused, dead watchers recover, and foreign PIDs are preserved.\n'
 printf 'PASS: three cold-start fixtures launch once each; repeated, paused, disabled and failed launches never close/reopen official Codex.\n'
-printf 'PASS: native handoffs request one graceful quit/relaunch each; paused, stale, invalid-payload and declined-quit cases leave the official app alone.\n'

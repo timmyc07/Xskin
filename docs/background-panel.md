@@ -42,10 +42,10 @@ English is the default. Use the in-app language selector to switch to **Traditio
 ## Open Codex with the saved background
 
 1. Apply the background you want to keep.
-2. On macOS, enable **Apply when official Codex opens**. Open the official app as usual; a new ordinary launch gracefully reopens once with the background. The panel can stay closed, including after login. An already-open session is left alone, and a refused quit is never forced.
-3. On Windows 1.9.14, explicitly enable **Apply when official Codex opens** for the same fresh-launch handoff, or fully exit and use **Codex (Xskin)** directly. Existing ordinary sessions are left running. The panel can stay closed.
+2. On macOS, enable **Apply background from the Dock**. Click the Codex icon in the Dock to launch once with the saved theme and startup artwork. Xskin can stay closed.
+3. On Windows, explicitly enable **Apply when official Codex opens** for the fresh-launch handoff, or fully exit and use **Codex (Xskin)** directly.
 
-The optional macOS ~/Applications/Codex (Xskin).app starts directly with the background connection, avoiding the reopen. Pin it using normal system UI if preferred. Paused/disabled entries open ordinary Codex and retain pause. Upgrades manage only verified Xskin services/shortcuts and preserve media, language and opacity. Historical managed Dock pins are restored; new setup does not replace official pins automatically.
+The macOS setting uses the existing Dock position when present. Disable it to restore the original entry. A paused Dock launch keeps the theme off and lets you resume in the same window. Upgrades retire the old Xskin launch observer and retain saved media, language and opacity.
 
 A cold start still needs app loading and media decoding. CDP/CSS injection authorization is unconfirmed; see [validation and recovery](direct-launch-shortcut.md).
 

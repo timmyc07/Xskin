@@ -1,6 +1,11 @@
 import AppKit
+import AVFoundation
+import CryptoKit
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 
+private let officialBundleID = "com.openai.codex"
 private let managedBundleID = "com.xskin.codex-launcher"
 private let managedApp = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications/Codex (Xskin).app")
 private let stateFolder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/CodexDreamSkinStudio")
@@ -9,6 +14,11 @@ private func tileURL(_ tile: [String: Any]) -> URL? {
   guard let data = tile["tile-data"] as? [String: Any], let file = data["file-data"] as? [String: Any],
     let value = file["_CFURLString"] as? String else { return nil }
   return (value.hasPrefix("file:") ? URL(string: value) : URL(fileURLWithPath: value))?.standardizedFileURL
+}
+
+private func officialDockTile(_ tile: [String: Any], app: URL) -> Bool {
+  let data = tile["tile-data"] as? [String: Any]
+  return tileURL(tile) == app.standardizedFileURL || data?["bundle-identifier"] as? String == officialBundleID
 }
 
 private func replacingURL(_ tile: [String: Any], with url: URL) -> [String: Any] {
@@ -88,7 +98,7 @@ private func configureDock(official: URL?, restore: Bool) throws {
       if managedTileIsCurrent(tiles[index]) { return }
       tiles[index] = replacingURL(tiles[index], with: managedApp)
     } else {
-      for index in tiles.indices where tileURL(tiles[index]) == official.standardizedFileURL {
+      for index in tiles.indices where officialDockTile(tiles[index], app: official) {
         let guid = tiles[index]["GUID"] as? Int ?? Int.random(in: 1...Int(Int32.max))
         originals.append(["GUID": guid, "original": tiles[index]])
         tiles[index] = replacingURL(tiles[index], with: managedApp)
@@ -115,6 +125,138 @@ private func configureDock(official: URL?, restore: Bool) throws {
   try restart.run(); restart.waitUntilExit()
 }
 
+private struct LaunchArtwork: Sendable {
+  let image: CGImage
+  let maskOpacity: CGFloat
+
+  static func read(from theme: URL) -> LaunchArtwork? {
+    let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]
+    let manifest = theme.appendingPathComponent("theme.json")
+    guard let manifestValues = try? manifest.resourceValues(forKeys: keys),
+      manifestValues.isRegularFile == true, manifestValues.isSymbolicLink == false,
+      (manifestValues.fileSize ?? 0) <= 1_048_576,
+      let json = try? JSONSerialization.jsonObject(with: Data(contentsOf: manifest)) as? [String: Any],
+      let name = json["image"] as? String, !name.isEmpty, !name.hasPrefix("."),
+      !name.contains("/"), !name.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains),
+      json["video"] == nil || name.hasPrefix("background-video-poster-") else { return nil }
+    let fileName: String
+    if json["video"] == nil {
+      let digest = SHA256.hash(data: Data(name.utf8)).map { String(format: "%02x", $0) }.joined()
+      fileName = "startup-preview-\(digest).jpg"
+    } else { fileName = name }
+    let file = theme.appendingPathComponent(fileName)
+    guard let values = try? file.resourceValues(forKeys: keys),
+      values.isRegularFile == true, values.isSymbolicLink == false, (values.fileSize ?? 0) <= 16_777_216,
+      let image = readThumbnail(file) else { return nil }
+    let opacity = (json["maskOpacity"] as? CGFloat) ?? 0.62
+    return LaunchArtwork(image: image, maskOpacity: min(1, max(0, opacity)))
+  }
+}
+
+private func readThumbnail(_ file: URL) -> CGImage? {
+  guard let source = CGImageSourceCreateWithURL(file as CFURL, nil) else { return nil }
+  return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+    kCGImageSourceCreateThumbnailFromImageAlways: true,
+    kCGImageSourceCreateThumbnailWithTransform: true,
+    kCGImageSourceThumbnailMaxPixelSize: 1440,
+    kCGImageSourceShouldCacheImmediately: true,
+  ] as CFDictionary)
+}
+
+private func writeJPEG(_ image: CGImage, to output: URL) throws {
+  guard let jpeg = CGImageDestinationCreateWithURL(output as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else {
+    throw CocoaError(.fileWriteUnknown)
+  }
+  CGImageDestinationAddImage(jpeg, image, [kCGImageDestinationLossyCompressionQuality: 0.88] as CFDictionary)
+  guard CGImageDestinationFinalize(jpeg) else { throw CocoaError(.fileWriteUnknown) }
+}
+
+@MainActor
+private final class StartupPanel {
+  private var panel: NSPanel?
+  private var timeout: DispatchWorkItem?
+  private var fadeUntil: ContinuousClock.Instant?
+  private var finished = false
+  private let log: FileHandle
+
+  init(log: FileHandle) { self.log = log }
+
+  func show() {
+    guard timeout == nil, !finished else { return }
+    let deadline = DispatchWorkItem { [weak self] in self?.dismiss(animated: false) }
+    timeout = deadline
+    DispatchQueue.main.asyncAfter(deadline: .now() + 12, execute: deadline)
+    let theme = stateFolder.appendingPathComponent("theme", isDirectory: true)
+    Task { [weak self] in
+      let art = await Task.detached(priority: .userInitiated) { LaunchArtwork.read(from: theme) }.value
+      if let art { self?.present(art) }
+    }
+  }
+
+  private func present(_ artwork: LaunchArtwork) {
+    guard !finished, let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main else { return }
+    let visible = screen.visibleFrame
+    let width = min(680, visible.width * 0.8)
+    let height = min(width * 0.625, visible.height * 0.8)
+    let frame = NSRect(x: visible.midX - width / 2, y: visible.midY - height / 2, width: width, height: height)
+    let window = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.ignoresMouseEvents = true
+    window.hidesOnDeactivate = false
+    window.isOpaque = false
+    window.backgroundColor = .clear
+    window.level = .floating
+    window.hasShadow = true
+    let artworkView = NSView(frame: NSRect(origin: .zero, size: frame.size))
+    artworkView.wantsLayer = true
+    artworkView.layer?.cornerRadius = 14
+    artworkView.layer?.masksToBounds = true
+    let image = CALayer()
+    image.frame = artworkView.bounds
+    image.contents = artwork.image
+    image.contentsGravity = .resizeAspectFill
+    artworkView.layer?.addSublayer(image)
+    let mask = CALayer()
+    mask.frame = artworkView.bounds
+    mask.backgroundColor = NSColor(white: 0, alpha: artwork.maskOpacity).cgColor
+    artworkView.layer?.addSublayer(mask)
+    window.contentView = artworkView
+    let reducedMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    window.alphaValue = reducedMotion ? 1 : 0
+    window.orderFrontRegardless()
+    panel = window
+    log.write(Data("startupArtworkPresentedAtMs=\(epochMilliseconds())\n".utf8))
+    if !reducedMotion {
+      NSAnimationContext.runAnimationGroup { context in
+        context.duration = 0.24
+        window.animator().alphaValue = 1
+      }
+    }
+  }
+
+  func dismiss(animated: Bool) {
+    finished = true
+    timeout?.cancel()
+    guard let window = panel else { return }
+    panel = nil
+    if animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+      fadeUntil = .now + .milliseconds(160)
+      NSAnimationContext.runAnimationGroup({ context in
+        context.duration = 0.16
+        window.animator().alphaValue = 0
+      }, completionHandler: { window.orderOut(nil) })
+    } else {
+      window.orderOut(nil)
+    }
+  }
+
+  func finishFade() async {
+    if let fadeUntil { try? await Task.sleep(until: fadeUntil, clock: .continuous) }
+  }
+}
+
+private func epochMilliseconds() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
+
 @main
 @MainActor
 private struct DirectLauncher {
@@ -127,8 +269,8 @@ private struct DirectLauncher {
     alert.runModal()
   }
 
-  static func main() {
-    do { try run() }
+  static func main() async {
+    do { try await run() }
     catch {
       if CommandLine.arguments.count == 1 { showFailure() }
       else { FileHandle.standardError.write(Data("Xskin could not configure direct launch.\n".utf8)) }
@@ -136,41 +278,37 @@ private struct DirectLauncher {
     }
   }
 
-  private static func run() throws {
+  private static func run() async throws {
     let args = Array(CommandLine.arguments.dropFirst())
-    if args.count == 3, args[0] == "--quit-new-launch" {
-      let official = URL(fileURLWithPath: args[1]).standardizedFileURL
-      guard let pid = Int32(args[2]), let app = NSRunningApplication(processIdentifier: pid),
-        app.bundleIdentifier == "com.openai.codex", app.bundleURL?.standardizedFileURL == official,
-        let launched = app.launchDate, (0...15).contains(Date().timeIntervalSince(launched)),
-        app.terminate() else { throw CocoaError(.executableNotLoadable) }
+    if args.count == 3, args[0] == "--write-video-poster" {
+      let asset = AVURLAsset(url: URL(fileURLWithPath: args[1]))
+      guard let track = try await asset.loadTracks(withMediaType: .video).first else { throw CocoaError(.fileReadCorruptFile) }
+      let start = try await track.load(.timeRange).start
+      let generator = AVAssetImageGenerator(asset: asset)
+      generator.appliesPreferredTrackTransform = true
+      generator.maximumSize = CGSize(width: 1440, height: 1440)
+      generator.requestedTimeToleranceBefore = .zero
+      generator.requestedTimeToleranceAfter = .zero
+      let frame = try await generator.image(at: start).image
+      try writeJPEG(frame, to: URL(fileURLWithPath: args[2]))
       return
     }
-    if args.count == 2, args[0] == "--watch-launches" {
-      let official = URL(fileURLWithPath: args[1]).standardizedFileURL
-      guard Bundle(url: official)?.bundleIdentifier == "com.openai.codex" else { throw CocoaError(.fileReadCorruptFile) }
-      let workspace = NSWorkspace.shared
-      let center = workspace.notificationCenter
-      let report: @Sendable (String, NSRunningApplication) -> Void = { event, app in
-        guard app.bundleIdentifier == "com.openai.codex", app.bundleURL?.standardizedFileURL == official else { return }
-        FileHandle.standardOutput.write(Data("\(event) \(app.processIdentifier)\n".utf8))
+    if args.count == 3, args[0] == "--write-image-preview" {
+      guard let image = readThumbnail(URL(fileURLWithPath: args[1])) else { throw CocoaError(.fileReadCorruptFile) }
+      try writeJPEG(image, to: URL(fileURLWithPath: args[2]))
+      return
+    }
+    if args == ["--dock-linked"] {
+      let tiles = CFPreferencesCopyAppValue("persistent-apps" as CFString, "com.apple.dock" as CFString) as? [[String: Any]] ?? []
+      guard Bundle(url: managedApp)?.bundleIdentifier == managedBundleID, tiles.contains(where: managedTileIsCurrent) else {
+        throw CocoaError(.fileNoSuchFile)
       }
-      let observers = [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification].map { name in
-        center.addObserver(forName: name, object: nil, queue: .main) { notification in
-          guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
-          let event = notification.name == NSWorkspace.didTerminateApplicationNotification ? "terminate" : "launch"
-          report(event, app)
-        }
-      }
-      defer { observers.forEach(center.removeObserver) }
-      // Login can open Codex before notification registration completes.
-      for app in workspace.runningApplications where app.isFinishedLaunching { report("launch", app) }
-      RunLoop.main.run()
       return
     }
     if args == ["--self-check"] {
       let original: [String: Any] = ["GUID": 7, "tile-type": "file-tile", "tile-data": ["file-data": ["_CFURLString": "file:///Applications/ChatGPT.app/", "_CFURLStringType": 15], "book": Data([1, 2, 3]), "bundle-identifier": "com.openai.codex", "file-mod-date": 1, "parent-mod-date": 2, "keep": true]]
       assert(tileURL(original)?.path == "/Applications/ChatGPT.app")
+      assert(officialDockTile(original, app: URL(fileURLWithPath: "/Applications/Codex.app")))
       let changed = replacingURL(original, with: managedApp)
       assert(changed["GUID"] as? Int == 7)
       assert((changed["tile-data"] as? [String: Any])?["keep"] as? Bool == true)
@@ -197,7 +335,7 @@ private struct DirectLauncher {
     }
     if args.count == 2, ["--install", "--link-dock"].contains(args[0]) {
       let official = URL(fileURLWithPath: args[1]).standardizedFileURL
-      guard Bundle(url: official)?.bundleIdentifier == "com.openai.codex" else { throw CocoaError(.fileReadCorruptFile) }
+      guard Bundle(url: official)?.bundleIdentifier == officialBundleID else { throw CocoaError(.fileReadCorruptFile) }
       if args[0] == "--install" { try installEntry(official: official) }
       else { try configureDock(official: official, restore: false) }
       let data = try JSONSerialization.data(withJSONObject: ["appPath": managedApp.path])
@@ -227,6 +365,8 @@ private struct DirectLauncher {
     process.arguments = [script.path]
     var environment = ProcessInfo.processInfo.environment
     environment["CODEX_APP_BUNDLE"] = target.path
+    environment["XSKIN_SHOW_STARTUP_ART"] = "1"
+    environment["XSKIN_STARTUP_REQUESTED_AT_MS"] = String(epochMilliseconds())
     process.environment = environment
     try FileManager.default.createDirectory(at: stateFolder, withIntermediateDirectories: true)
     let log = stateFolder.appendingPathComponent("direct-launch.log")
@@ -234,10 +374,24 @@ private struct DirectLauncher {
     let output = try FileHandle(forWritingTo: log)
     try output.seekToEnd()
     defer { try? output.close() }
-    process.standardOutput = output; process.standardError = output
-
+    let pipe = Pipe()
+    let art = StartupPanel(log: output)
+    process.standardOutput = pipe
+    process.standardError = output
+    defer { art.dismiss(animated: false) }
     try process.run()
+    for try await line in pipe.fileHandleForReading.bytes.lines {
+      output.write(Data((line + "\n").utf8))
+      switch line {
+      case "XSKIN_STARTUP_SHOW": art.show()
+      case "XSKIN_STARTUP_READY":
+        output.write(Data("startupRendererReadyAtMs=\(epochMilliseconds())\n".utf8))
+        art.dismiss(animated: true)
+      default: break
+      }
+    }
     process.waitUntilExit()
     guard process.terminationStatus == 0 else { throw CocoaError(.executableNotLoadable) }
+    await art.finishFade()
   }
 }

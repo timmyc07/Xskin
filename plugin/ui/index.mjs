@@ -27,7 +27,7 @@ let busyFocus = null;
 let wasBusy = false;
 const controller = createStudioController(app, render);
 const language = () => controller.view.state?.language ?? "en";
-const t = key => translate(key, language());
+const t = key => translate(key, language(), controller.view.state?.platform);
 
 function releasePreview() {
   previewController?.release();

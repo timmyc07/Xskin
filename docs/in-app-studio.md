@@ -43,9 +43,9 @@ A successful Apply can replace a pending media capability with an active one. Ve
 
 ## Applying without interrupting the current app
 
-Embedded Apply, mask and Resume require an existing verified Xskin background connection. They never open, quit or restart Codex, including rollback and an app-exit race. If the current official session started without that connection, explicitly enable **Apply when official Codex opens**, fully exit Codex and open the official app again. That fresh launch performs the authorized one-time handoff; then return to Xskin and apply the pending import. The optional direct entry also stays ordinary while that preference is disabled or paused. Existing saved media and preferences remain available. The panel cannot create a persistent official custom-background setting; no such supported interface has been established.
+Embedded Apply, mask and Resume use the existing Xskin connection. On macOS, enable **Apply background from the Dock** and open Codex from the Dock. If a regular session is already open, finish your work and quit it once before using the Dock entry. Resume restores a paused theme in the current Dock session.
 
-On first import the embedded panel prepares the managed engine without enabling automatic startup or rewriting official appearance preferences. An existing enabled preference is retained. Explicitly enabling **Apply when official Codex opens** makes each future fresh ordinary launch gracefully reopen once on either platform. Paused/existing sessions are skipped; quits are never forced. Windows uses the existing registered MSIX identity and Restart Manager quit request, plus a per-user Task Scheduler login monitor. Opening or importing in this panel alone does not authorize future handoffs.
+On first import the embedded panel prepares the engine and retains saved preferences. Windows uses **Apply when official Codex opens**, which enables the per-user Task Scheduler monitor for future fresh launches. That monitor uses the registered MSIX identity and a graceful quit request.
 
 ## Boundaries and privacy
 

@@ -28,7 +28,6 @@ private struct StudioSnapshot: Decodable {
   let active: StudioMedia?
   let selection: StudioMedia?
   let autostart: Bool
-  let autostartLoaded: Bool
   let maskOpacity: Double
   let messageCode: String?
 }
@@ -595,10 +594,7 @@ private struct StudioView: View {
           Text(model.snapshot?.active?.name ?? model.text(.notConfigured)).font(.system(size: 9)).lineLimit(1).truncationMode(.middle)
             .help(model.snapshot?.active?.name ?? model.text(.notConfigured))
         }
-        if model.snapshot?.autostart == true && model.snapshot?.autostartLoaded == false {
-          Label(model.text(.autostartUnavailable), systemImage: "exclamationmark.circle")
-            .font(.system(size: 10)).foregroundColor(.orange)
-        }
+
       }
       HStack(alignment: .top, spacing: 10) {
         Image(systemName: "checkmark.shield").font(.system(size: 15, weight: .light)).padding(.top, 1)
