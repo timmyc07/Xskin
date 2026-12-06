@@ -66,7 +66,9 @@ for directory in "$PROJECT_ROOT" "$INSTALL_ROOT"; do
   cat > "$directory/scripts/start-dream-skin-macos.sh" <<'START'
 #!/bin/bash
 [ "$*" = '--port 19341 --existing-only' ] || exit 1
-printf 'resume:%s\n' "$(cat "$(dirname "$0")/../version")" >> "$fixture/events"
+version="$(cat "$(dirname "$0")/../version")"
+printf 'resume:%s\n' "$version" >> "$fixture/events"
+[ "$version" != new ] || [ ! -e "$fixture/fail-resume" ]
 START
   cat > "$directory/scripts/setup-direct-launch.sh" <<'SETUP'
 #!/bin/bash
@@ -88,13 +90,19 @@ retire_legacy_autostart() { /bin/rm -f "$AUTOSTART_AGENT_PATH"; }
 AUTO
 chmod +x "$PROJECT_ROOT/scripts/autostart-dream-skin-macos.sh"
 case "$2" in
-  active|rollback|rollback-legacy|unknown) : > "$STATE_PATH"; : > "$AUTOSTART_AGENT_PATH" ;;
+  active|rollback|rollback-legacy|rollback-resume|unknown) : > "$STATE_PATH"; : > "$AUTOSTART_AGENT_PATH" ;;
   paused) : > "$STATE_PATH" ;;
   rollback-shortcut) : > "$STATE_ROOT/shortcut-enabled"; : > "$AUTOSTART_AGENT_PATH" ;;
 esac
-case "$2" in rollback*) : > "$fixture/fail-install" ;; esac
+case "$2" in rollback|rollback-legacy|rollback-shortcut) : > "$fixture/fail-install" ;; esac
+[ "$2" != rollback-resume ] || : > "$fixture/fail-resume"
 discover_codex_app() { :; }
 require_macos_runtime() { :; }
+prepare_installed_artwork() {
+  [ "$1" = "$INSTALL_ROOT/scripts" ] || exit 1
+  printf 'prepare\n' >> "$fixture/events"
+  printf '{"image":"prepared-poster.jpg"}' > "$THEME_DIR/theme.json"
+}
 ensure_state_root() { :; }
 check_autostart_agent() { :; }
 SCRIPT_DIR="$PROJECT_ROOT/scripts"
@@ -116,9 +124,11 @@ for mode in fresh fresh-prepare active paused; do
   /bin/bash "$TEMPORARY/fixture.sh" "$TEMPORARY" "$mode"
   [ "$(cat "$TEMPORARY/$mode/installed/version")" = new ]
   [ "$(cat "$TEMPORARY/$mode/preferences")" = original ]
+  [ "$(cat "$TEMPORARY/$mode/state/theme/theme.json")" = '{"image":"prepared-poster.jpg"}' ]
 done
 /usr/bin/grep -q -- '--prepare-only' "$TEMPORARY/fresh-prepare/install-args"
 /usr/bin/grep -Fxq resume:new "$TEMPORARY/active/events"
+[ "$(tail -n 2 "$TEMPORARY/active/events")" = $'resume:new\nprepare' ]
 ! /usr/bin/grep -q resume: "$TEMPORARY/paused/events"
 ! /usr/bin/grep -q resume: "$TEMPORARY/fresh/events"
 [ ! -e "$TEMPORARY/active/startup.plist" ]
@@ -135,6 +145,11 @@ if /bin/bash "$TEMPORARY/fixture.sh" "$TEMPORARY" rollback-shortcut >/dev/null 2
 [ "$(cat "$TEMPORARY/rollback-shortcut/installed/version")" = old ]
 /usr/bin/grep -Fxq bootout "$TEMPORARY/rollback-shortcut/events"
 /usr/bin/grep -Fxq bootstrap "$TEMPORARY/rollback-shortcut/events"
+if /bin/bash "$TEMPORARY/fixture.sh" "$TEMPORARY" rollback-resume >/dev/null 2>&1; then exit 1; fi
+[ "$(cat "$TEMPORARY/rollback-resume/installed/version")" = old ]
+[ "$(cat "$TEMPORARY/rollback-resume/state/theme/theme.json")" = '{}' ]
+/usr/bin/grep -Fxq resume:old "$TEMPORARY/rollback-resume/events"
+! /usr/bin/grep -Fxq prepare "$TEMPORARY/rollback-resume/events"
 if /bin/bash "$TEMPORARY/fixture.sh" "$TEMPORARY" unknown >/dev/null 2>&1; then exit 1; fi
 [ "$(cat "$TEMPORARY/unknown/installed/version")" = old ]
 ! /usr/bin/grep -q install "$TEMPORARY/unknown/events"

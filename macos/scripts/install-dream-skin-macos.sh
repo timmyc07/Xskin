@@ -21,6 +21,15 @@ done
 case "$PORT" in ''|*[!0-9]*) fail "Invalid port: $PORT" ;; esac
 [ "$PORT" -ge 1024 ] && [ "$PORT" -le 65535 ] || fail "Port must be between 1024 and 65535."
 
+prepare_installed_artwork() {
+  # Recovery needs the live manifest to match the journal until it completes.
+  if [ ! -e "$THEME_DIR/.studio-transaction.json" ] && [ ! -L "$THEME_DIR/.studio-transaction.json" ]; then
+    if ! "$NODE" "$1/startup-poster.mjs" "$THEME_DIR" >/dev/null; then
+      printf 'The runtime is installed. Startup artwork could not be prepared.\n' >&2
+    fi
+  fi
+}
+
 deploy_project() {
   local temporary="$INSTALL_ROOT.installing.$$"
   local previous="$INSTALL_ROOT.previous.$$"
@@ -68,6 +77,7 @@ deploy_project() {
     { [ "$resume_watcher" != "true" ] || "$INSTALL_ROOT/scripts/start-dream-skin-macos.sh" --port "$resume_port" --existing-only; }; then
     retire_legacy_autostart
     /bin/rm -rf "$previous"
+    prepare_installed_artwork "$INSTALL_ROOT/scripts"
   else
     if [ -f "$STATE_PATH" ]; then
       stop_recorded_injector || fail "Update failed and the new injector could not stop; both runtimes were preserved."
@@ -105,10 +115,6 @@ if [ ! -f "$THEME_DIR/theme.json" ]; then
 fi
 [ -f "$CONFIG_PATH" ] || fail "Codex config not found: $CONFIG_PATH. Launch Codex once, close it, and rerun the installer."
 "$NODE" "$INJECTOR" --check-payload --theme-dir "$THEME_DIR" >/dev/null
-# Recovery compares the live manifest with the journal byte-for-byte as JSON.
-if [ ! -e "$THEME_DIR/.studio-transaction.json" ] && [ ! -L "$THEME_DIR/.studio-transaction.json" ]; then
-  "$NODE" "$SCRIPT_DIR/startup-poster.mjs" "$THEME_DIR" >/dev/null
-fi
 if [ "$PREPARE_ONLY" != "true" ]; then
   "$NODE" "$SCRIPT_DIR/theme-config.mjs" install "$CONFIG_PATH" "$THEME_BACKUP_PATH"
 fi
@@ -148,6 +154,7 @@ fi
 if [ "$IN_PLACE" = "false" ]; then
   . "$SCRIPT_DIR/autostart-dream-skin-macos.sh"
   retire_legacy_autostart
+  prepare_installed_artwork "$SCRIPT_DIR"
 fi
 
 printf 'Codex Dream Skin Studio %s installed at %s for Codex %s using its signed Node.js %s.\n' \

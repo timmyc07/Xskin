@@ -2,7 +2,7 @@
 
 ## macOS 1.10.0 — Dock single-launch regression
 
-The launcher regression covers three cold launches with overlapping second clicks. Each produces one official activation request, one verified injector and one startup presentation. Paused and disabled launches omit the presentation. An already-open ordinary window is activated in place. Upgrade fixtures verify retirement of the owned LaunchAgent, rollback, and preservation of the existing runtime when the injector cannot be stopped safely.
+The launcher regression covers three cold launches with overlapping second clicks. Each produces one official activation request, one verified injector and one startup presentation. Paused and disabled launches omit the presentation. An already-open ordinary window is activated in place. Upgrade fixtures verify retirement of the owned LaunchAgent, rollback, and preservation of the existing runtime when the injector cannot be stopped safely. When the new runtime fails to reattach, the old runtime resumes with the original theme manifest. Startup poster preparation begins after a successful runtime switch.
 
 A signed native launcher in an isolated profile displayed its own artwork window on macOS. WindowServer observations confirmed that the window disappears when the ready signal arrives, closes at the startup deadline while the launcher is still running, and stays absent when the prepared artwork is missing. An older saved 4K MP4 theme with a separate fallback image was upgraded twice. It kept the original video bytes and saved mask, generated one 1440 × 810 first-frame poster, and reused that poster on the second upgrade.
 
