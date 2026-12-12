@@ -11,6 +11,10 @@ Two community animation launchers use a dedicated entry for the first launch. Th
 
 AutoSkin also handles the official icon on macOS. Its watcher polls, waits through a grace period and limits restarts. Xskin uses native notifications on macOS and checks each fresh launch before handing it off. [AutoSkin watcher source](https://github.com/Finderchangchang/codex-autoskin/blob/b021bf2244371848e2dbe6c39352b05ad4adf9d6/scripts/watch-dream-skin.sh)
 
+## Windows video colors and verification (1.10.0)
+
+Windows samples a 32 × 18 frame locally at most once every two seconds during visible playback. The interface follows the scene color while keeping the current light or dark mode. Static backgrounds and paused video require no ongoing sampling. Verify compares the active artwork and stylesheet hashes with the saved theme and keeps the existing playback and mask checks.
+
 ## Windows chat activity (1.9.19)
 
 On Codex 26.1201.5006.0, Xskin recognized the registered Windows app and verified background playback and the usage overlay in an active chat. The Windows reader accepts both the task and turn spellings of start and completion events.

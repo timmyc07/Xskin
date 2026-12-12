@@ -375,7 +375,9 @@ for (const mode of ['verify', 'once']) for (const reload of [false, true]) {
       assert.equal(method, 'Page.reload');
       reloads += 1;
     }},probe:{surface:'codex'}}],
-    loadPayload:async () => ({theme:{}}), applyToSession:async () => {writes += 1;},
+    loadVerificationExpectation:async () => {assert.equal(mode, 'verify'); return {theme:{}};},
+    loadPayload:async () => {assert.equal(mode, 'once'); return {theme:{}};},
+    applyToSession:async () => {writes += 1;},
     updateUsageOverlay:async () => {publications += 1;},
     waitForVerifiedSession:async () => ({pass:true}),
     setTimeout:callback => {callback();}, console:{log() {}}, process:{},

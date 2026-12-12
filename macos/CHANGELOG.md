@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.15 — 2026-12-03
+
+- Verified the signed runtime and live background on Codex Desktop 26.1123.92249 (build 32874) on Apple Silicon.
+
 ## 1.9.14 — 2026-11-21
 
 - Validate the signed runtime once on cold starts from Codex (Xskin). Recognize a fresh ordinary launch if the user reopens Codex while an earlier automatic handoff is finishing.

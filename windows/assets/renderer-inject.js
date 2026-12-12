@@ -41,6 +41,7 @@
     typeof existingAnalysisCache.set === "function" ? existingAnalysisCache : new Map();
   window[ANALYSIS_CACHE_KEY] = analysisCache;
   let artAnalysis = typeof THEME.artKey === "string" ? analysisCache.get(THEME.artKey) ?? null : null;
+  let videoAccent = null;
   let analysisTimer = null;
   let samplingNativeShell = false;
   let rootObserver = null;
@@ -218,7 +219,29 @@
     const hostHidden = () => SURFACE === "work" && window[HOST_VISIBLE_KEY] === false;
     const suspended = () => document.hidden || (motionQuery.matches && !THEME.playWithReducedMotion) || workVisible ||
       (SURFACE === "work" && window[HOST_VISIBLE_KEY] !== true) || (SURFACE === "dot" && !dotVisible);
+    const canvas = document.createElement("canvas");
+    canvas.width = 32;
+    canvas.height = 18;
+    const context = canvas.getContext?.("2d", { willReadFrequently: true });
+    let lastSample = -Infinity;
+    const samplePalette = () => {
+      if (!context || failed || disposed || suspended() || video.paused || video.readyState < 2) return;
+      const time = now();
+      if (time - lastSample < 2000) return;
+      lastSample = time;
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const accent = dominantAccent(context.getImageData(0, 0, canvas.width, canvas.height).data);
+      if (accent || videoAccent) {
+        videoAccent = accent;
+        applyTheme(document.documentElement, document.documentElement.getAttribute(SHELL_ATTR));
+      }
+    };
     const hide = () => {
+      if (videoAccent) {
+        videoAccent = null;
+        lastSample = -Infinity;
+        applyTheme(document.documentElement, document.documentElement.getAttribute(SHELL_ATTR));
+      }
       document.documentElement.removeAttribute("data-dream-video-ready");
       document.documentElement.style.setProperty("--dream-skin-art", `url("${artUrl}")`);
     };
@@ -234,6 +257,7 @@
         document.documentElement.setAttribute("data-dream-video-ready", "true");
         document.documentElement.style.setProperty("--dream-skin-art", "none");
         metrics.videoFrameReadyAt ??= Date.now();
+        samplePalette();
       }
     };
     const syncPlayback = () => {
@@ -248,6 +272,7 @@
         video.play().catch(() => { if (!suspended()) onError(); });
       }
     };
+    video.addEventListener("timeupdate", samplePalette);
     video.addEventListener("playing", revealFrame);
     video.addEventListener("loadeddata", revealFrame);
     video.addEventListener("error", onError);
@@ -289,6 +314,7 @@
       syncLayout: syncDotLayout,
       dispose: () => {
         disposed = true;
+        videoAccent = null;
         dotObserver?.disconnect();
         dotResize?.disconnect();
         if (dotFrame !== null) cancelAnimationFrame(dotFrame);
@@ -297,6 +323,7 @@
         document.removeEventListener("visibilitychange", syncPlayback);
         window.removeEventListener(HOST_VISIBILITY_EVENT, syncPlayback);
         motionQuery.removeEventListener("change", syncPlayback);
+        video.removeEventListener("timeupdate", samplePalette);
         video.removeEventListener("playing", revealFrame);
         video.removeEventListener("loadeddata", revealFrame);
         video.removeEventListener("error", onError);
@@ -487,6 +514,29 @@
     return "light";
   };
 
+  const dominantAccent = (data) => {
+    const bins = Array.from({ length: 24 }, () => ({ weight: 0, r: 0, g: 0, b: 0 }));
+    for (let offset = 0; offset < data.length; offset += 4) {
+      if (data[offset + 3] < 32) continue;
+      const rgb = { r: data[offset], g: data[offset + 1], b: data[offset + 2] };
+      const hsl = rgbToHsl(rgb);
+      if (hsl.s >= 0.16 && hsl.l >= 0.16 && hsl.l <= 0.86) {
+        const bin = bins[Math.min(23, Math.floor(hsl.h / 15))];
+        const weight = hsl.s * (1 - Math.abs(hsl.l - 0.52) * 0.85);
+        bin.weight += weight;
+        bin.r += rgb.r * weight;
+        bin.g += rgb.g * weight;
+        bin.b += rgb.b * weight;
+      }
+    }
+    const accentBin = bins.reduce((best, candidate) => candidate.weight > best.weight ? candidate : best, bins[0]);
+    return accentBin.weight > 0 ? {
+      r: accentBin.r / accentBin.weight,
+      g: accentBin.g / accentBin.weight,
+      b: accentBin.b / accentBin.weight,
+    } : null;
+  };
+
   const makeAdaptivePalette = (sample, shell) => {
     const source = sample || { r: 108, g: 126, b: 136 };
     const hsl = rgbToHsl(source);
@@ -532,8 +582,8 @@
 
   const applyTheme = (root, shell) => {
     const colors = THEME.colors || {};
-    const explicit = new Set(Array.isArray(THEME.explicitColorKeys) ? THEME.explicitColorKeys : []);
-    const adaptive = makeAdaptivePalette(artAnalysis?.accentRgb, shell);
+    const explicit = new Set(!videoAccent && Array.isArray(THEME.explicitColorKeys) ? THEME.explicitColorKeys : []);
+    const adaptive = makeAdaptivePalette(videoAccent ?? artAnalysis?.accentRgb, shell);
     const legacyLight = !THEME.appearance && shell === "light";
     const structural = new Set(["background", "panel", "panelAlt", "text", "muted"]);
     const pick = (name) => {
@@ -646,7 +696,7 @@
         context.drawImage(image, 0, 0, width, height);
         const data = context.getImageData(0, 0, width, height).data;
         const samples = new Array(width * height);
-        const bins = Array.from({ length: 24 }, () => ({ weight: 0, r: 0, g: 0, b: 0 }));
+        const accentRgb = dominantAccent(data);
         let lightTotal = 0;
         let count = 0;
 
@@ -660,14 +710,6 @@
             samples[y * width + x] = { light, saturation: hsl.s };
             lightTotal += light;
             count += 1;
-            if (hsl.s >= 0.16 && hsl.l >= 0.16 && hsl.l <= 0.86) {
-              const bin = bins[Math.min(23, Math.floor(hsl.h / 15))];
-              const weight = hsl.s * (1 - Math.abs(hsl.l - 0.52) * 0.85);
-              bin.weight += weight;
-              bin.r += rgb.r * weight;
-              bin.g += rgb.g * weight;
-              bin.b += rgb.b * weight;
-            }
           }
         }
         if (!count) throw new Error("Image has no visible pixels");
@@ -727,12 +769,6 @@
         focusX = clamp(focusX, 0.12, 0.88);
         focusY = clamp(focusY, 0.18, 0.82);
 
-        const accentBin = bins.reduce((best, candidate) => candidate.weight > best.weight ? candidate : best, bins[0]);
-        const accentRgb = accentBin.weight > 0 ? {
-          r: accentBin.r / accentBin.weight,
-          g: accentBin.g / accentBin.weight,
-          b: accentBin.b / accentBin.weight,
-        } : null;
         const aspect = ratio >= 2.25 ? "ultrawide" : ratio >= 1.45 ? "wide"
           : ratio >= 1.08 ? "landscape" : ratio >= 0.9 ? "square" : "portrait";
         finish({
@@ -1002,6 +1038,7 @@
     mediaQuery,
     mediaHandler,
     artUrl,
+    artKey: THEME.artKey,
     surface: SURFACE,
     videoKey: THEME.videoKey,
     playWithReducedMotion: THEME.playWithReducedMotion === true,

@@ -9,7 +9,7 @@ import { TokenUsageReader } from "./token-usage.mjs";
 const scriptPath = fileURLToPath(import.meta.url);
 const here = path.dirname(scriptPath);
 const root = path.resolve(here, "..");
-const SKIN_VERSION = "1.9.20";
+const SKIN_VERSION = "1.10.0";
 const MAX_ART_BYTES = 16 * 1024 * 1024;
 const STRONG_THEME_AUDIT_MS = 30000;
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
@@ -444,10 +444,24 @@ async function loadTheme(themeDir) {
   };
 }
 
-export async function loadPayload(themeDir = path.join(root, "assets"), candidateTheme = null) {
-  const loadedTheme = candidateTheme ?? await loadTheme(themeDir);
-  const [css, template, tokenOverlay] = await Promise.all([
+async function loadThemeStyle(themeDir, candidateTheme) {
+  const [loadedTheme, css] = await Promise.all([
+    candidateTheme ?? loadTheme(themeDir),
     fs.readFile(path.join(root, "assets", "dream-skin.css"), "utf8"),
+  ]);
+  loadedTheme.theme.artKey = createHash("sha256").update(loadedTheme.imageBytes).digest("hex").slice(0, 20);
+  const styleRevision = createHash("sha256").update(css).digest("hex").slice(0, 20);
+  return { loadedTheme, css, styleRevision };
+}
+
+export async function loadVerificationExpectation(themeDir = path.join(root, "assets")) {
+  const { loadedTheme, styleRevision } = await loadThemeStyle(themeDir);
+  return { theme: loadedTheme.theme, styleRevision };
+}
+
+export async function loadPayload(themeDir = path.join(root, "assets"), candidateTheme = null) {
+  const [{ loadedTheme, css, styleRevision }, template, tokenOverlay] = await Promise.all([
+    loadThemeStyle(themeDir, candidateTheme),
     fs.readFile(path.join(root, "assets", "renderer-inject.js"), "utf8"),
     fs.readFile(path.join(root, "assets", "token-overlay.js"), "utf8"),
   ]);
@@ -455,8 +469,6 @@ export async function loadPayload(themeDir = path.join(root, "assets"), candidat
   const mime = extension === ".jpg" || extension === ".jpeg" ? "image/jpeg"
     : extension === ".webp" ? "image/webp" : "image/png";
   const artDataUrl = `data:${mime};base64,${loadedTheme.imageBytes.toString("base64")}`;
-  loadedTheme.theme.artKey = createHash("sha256").update(loadedTheme.imageBytes).digest("hex").slice(0, 20);
-  const styleRevision = createHash("sha256").update(css).digest("hex").slice(0, 20);
   const payload = template
     .replace("__DREAM_SKIN_DETECT_SURFACE__", () => detectSurface.toString())
     .replace("__DREAM_SKIN_CSS_JSON__", () => JSON.stringify(css))
@@ -778,7 +790,7 @@ async function verifySession(session) {
     const chrome = document.getElementById('codex-dream-skin-chrome');
     const videoElement = document.getElementById('codex-dream-skin-video');
     const maskStyle = getComputedStyle(document.body, '::before');
-    const maskAlpha = /^rgba?\\(0,\\s*0,\\s*0(?:,\\s*([\\d.]+))?\\)$/.exec(maskStyle.backgroundColor);
+    const maskAlpha = /^rgba?\\(\\d+,\\s*\\d+,\\s*\\d+(?:,\\s*([\\d.]+))?\\)$/.exec(maskStyle.backgroundColor);
     const clearSurface = (node) => !node || (
       ['rgba(0, 0, 0, 0)', 'transparent'].includes(getComputedStyle(node).backgroundColor) &&
       getComputedStyle(node).backgroundImage === 'none'
@@ -845,6 +857,7 @@ async function verifySession(session) {
       version: window.__CODEX_DREAM_SKIN_STATE__?.version ?? null,
       playWithReducedMotion: window.__CODEX_DREAM_SKIN_STATE__?.playWithReducedMotion === true,
       themeId: window.__CODEX_DREAM_SKIN_STATE__?.themeId ?? null,
+      artKey: window.__CODEX_DREAM_SKIN_STATE__?.artKey ?? null,
       videoKey: window.__CODEX_DREAM_SKIN_STATE__?.videoKey ?? null,
       stylePresent: Boolean(document.getElementById('codex-dream-skin-style')),
       styleRevision: document.getElementById('codex-dream-skin-style')?.dataset?.dreamSkinStyleRevision ?? null,
@@ -913,6 +926,7 @@ export async function waitForVerifiedSession(session, timeoutMs, expectedTheme, 
     lastResult = await verifySession(session);
     // A previous, healthy background can remain visible while the next injector starts.
     lastResult.themeMatches = lastResult.themeId === expectedTheme.id
+      && (lastResult.artKey ?? null) === (expectedTheme.artKey ?? null)
       && Boolean(lastResult.playWithReducedMotion) === Boolean(expectedTheme.playWithReducedMotion)
       && Boolean(lastResult.video) === Boolean(expectedTheme.video)
       && lastResult.videoKey === (expectedTheme.videoKey ?? null);
@@ -980,11 +994,12 @@ async function capture(session, outputPath) {
 async function runOneShot(options) {
   const usageReader = new TokenUsageReader();
   const connected = await connectCodexTargets(options.port, options.timeoutMs, options.browserId);
-  const loadedPayload = options.mode !== "remove"
-    ? await loadPayload(options.themeDir) : null;
   const results = [];
   let screenshotCaptured = false;
   try {
+    let loadedPayload;
+    if (options.mode === "verify") loadedPayload = await loadVerificationExpectation(options.themeDir);
+    if (options.mode === "once") loadedPayload = await loadPayload(options.themeDir);
     for (const { target, session, probe } of connected) {
       try {
         if (options.mode === "remove") await removeFromSession(session);

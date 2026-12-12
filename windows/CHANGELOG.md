@@ -1,5 +1,11 @@
 # Windows Changelog
 
+## 1.10.0 — 2026-12-12
+
+- Match interface colors to the playing video. Pause sampling when playback stops or the window is hidden. Neutral scenes and playback errors restore the saved palette.
+- Use the current light or dark theme for the composer, toolbar and floating panels.
+- Check the selected artwork and stylesheet without rebuilding the injection script. Replacing an image under the same theme ID now requires the new artwork to appear before verification succeeds.
+
 ## 1.9.20 — 2026-12-05
 
 - The usage fan spins while a visible chat is running and stops when it finishes, including when Windows reduces motion.

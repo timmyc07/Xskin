@@ -234,6 +234,15 @@ html[data-dream-wallpaper="true"] body::before {
   from { background-color: var(--ds-bg); }
 }
 
+html.codex-dream-skin[data-dream-video-ready="true"] {
+  --ds-floating-surface: rgb(var(--ds-panel-rgb) / .96);
+  --ds-dialog-surface: rgb(var(--ds-panel-rgb) / .94);
+}
+
+html.codex-dream-skin[data-dream-video-ready="true"][data-dream-shell="light"] body::before {
+  background-color: rgb(var(--ds-bg-rgb) / var(--dream-skin-mask-opacity, .62));
+}
+
 html.codex-dream-skin[data-dream-video-ready="true"] #codex-dream-skin-video {
   display: block;
 }
@@ -356,7 +365,7 @@ html.codex-dream-skin[data-dream-wallpaper="true"] #root [class~="group/summary-
 html.codex-dream-skin[data-dream-wallpaper="true"] #root [class~="group/summary-panel"],
 html.codex-dream-skin[data-dream-wallpaper="true"] #root .dream-skin-home-utility,
 html.codex-dream-skin[data-dream-wallpaper="true"] #root [data-composer-body] {
-  background: rgb(0 0 0 / .38) !important;
+  background: var(--ds-composer-surface) !important;
   backdrop-filter: none !important;
 }
 

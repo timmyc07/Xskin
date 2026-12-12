@@ -5,7 +5,7 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { MAX_VIDEO_BYTES, inspectVideo, validateVideoName } from "../scripts/video-file.mjs";
-import { attachVideoToSession, loadPayload, waitForVerifiedSession } from "../scripts/injector.mjs";
+import { attachVideoToSession, loadPayload, loadVerificationExpectation, waitForVerifiedSession } from "../scripts/injector.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const temporary = await fs.mkdtemp(path.join(os.tmpdir(), "xskin-video-"));
@@ -58,6 +58,13 @@ try {
   const metadata = path.join(temporary, "theme.json");
   await fs.writeFile(metadata, JSON.stringify(theme));
   const loaded = await loadPayload(temporary);
+  const expectation = await loadVerificationExpectation(temporary);
+  assert.deepEqual(expectation, { theme: loaded.theme, styleRevision: loaded.styleRevision });
+  const wrongArt = await waitForVerifiedSession({ evaluate: async () => ({
+    pass: true, themeId: loaded.theme.id, artKey: 'previous', videoKey: loaded.theme.videoKey,
+    video: { suspended: true }, styleRevision: loaded.styleRevision,
+  }) }, 250, expectation.theme, false, expectation.styleRevision);
+  assert.equal(wrongArt.pass, false, 'A reused theme ID must not accept the previous artwork.');
   const realpath = fs.realpath;
   const lstat = fs.lstat;
   const virtualTheme = path.join(temporary, "virtual-theme");
