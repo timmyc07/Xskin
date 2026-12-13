@@ -1,5 +1,9 @@
 # Windows Changelog
 
+## Unreleased
+
+- Keep the saved video background applied when Codex starts hidden and the first frame has not decoded yet. Playback resumes when the window becomes visible.
+
 ## 1.10.0 — 2026-12-12
 
 - Match interface colors to the playing video. Pause sampling when playback stops or the window is hidden. Neutral scenes and playback errors restore the saved palette.

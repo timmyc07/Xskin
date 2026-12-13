@@ -240,6 +240,16 @@ for (const [opacity,decoded,clipped] of [[0.62,true,true],[0.3,true,true],[0.62,
 }
 console.log('PASS: Codex, embedded Work and Dot are detected; auxiliary and foreign surfaces stay untouched.');
 
+for (const [hidden, opacity, expected] of [[true, 0.62, true], [false, 0.62, false], [true, 0.3, false]]) {
+  const session = {async evaluate() {
+    return {pass:true, surface:'codex', themeId:theme.id, videoKey:theme.videoKey,
+      startupFrames:{documentHidden:hidden}, video:{suspended:true, decoded:false},
+      wallpaperLayout:true, wallpaperMask:{opacity}};
+  }};
+  const result = await waitForVerifiedSession(session, 250, theme, true);
+  assert.equal(result.pass, expected, 'Hidden Codex may defer the first frame, but visible frames and saved masks are required.');
+}
+
 for (const hostHidden of [true, false]) {
   const session = {async evaluate(expression) {
     assert.doesNotThrow(() => new vm.Script(expression));

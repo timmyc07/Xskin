@@ -940,9 +940,9 @@ export async function waitForVerifiedSession(session, timeoutMs, expectedTheme, 
       lastResult.styleMatches = lastResult.styleRevision === expectedStyleRevision;
       lastResult.pass &&= lastResult.styleMatches;
     }
-    const hiddenDotVideo = lastResult.surface === 'dot' && lastResult.startupFrames?.documentHidden === true &&
-      lastResult.video?.suspended === true;
-    if (prepareFirstFrame && expectedTheme.video && !hiddenDotVideo &&
+    // Chromium can delay decoding the first frame until the window becomes visible.
+    const hiddenVideo = lastResult.startupFrames?.documentHidden === true && lastResult.video?.suspended === true;
+    if (prepareFirstFrame && expectedTheme.video && !hiddenVideo &&
       !(lastResult.surface === 'work' && lastResult.video?.hostHidden === true) &&
       !(lastResult.surface === 'dot' && lastResult.video?.cardsVisible === false && lastResult.dotCards.length === 0)) {
       lastResult.pass &&= lastResult.video?.decoded === true;
@@ -952,7 +952,7 @@ export async function waitForVerifiedSession(session, timeoutMs, expectedTheme, 
       lastResult.pass &&= lastResult.maskMatches;
     }
     if (lastResult.surface === 'dot') {
-      if (expectedTheme.video && lastResult.dotCards.length > 0 && !hiddenDotVideo) {
+      if (expectedTheme.video && lastResult.dotCards.length > 0 && !hiddenVideo) {
         lastResult.pass &&= lastResult.dotClipVerified && lastResult.dotCards.every(card => card.video);
       }
       lastResult.maskMatches = lastResult.dotCards.every(card =>
