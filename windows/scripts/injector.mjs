@@ -564,7 +564,7 @@ async function connectCodexTargets(port, timeoutMs, expectedBrowserId) {
       if (error instanceof CdpIdentityMismatchError) throw error;
       lastError = error;
     }
-    await new Promise((resolve) => setTimeout(resolve, 350));
+    await new Promise((resolve) => setTimeout(resolve, 150));
   }
   throw new Error(`No verified Codex renderer on 127.0.0.1:${port}: ${lastError?.message ?? "timed out"}`);
 }
@@ -919,7 +919,8 @@ async function verifySession(session) {
 }
 
 export async function waitForVerifiedSession(session, timeoutMs, expectedTheme, prepareFirstFrame = false, expectedStyleRevision) {
-  const deadline = Date.now() + timeoutMs;
+  const startedAt = Date.now();
+  const deadline = startedAt + timeoutMs;
   let lastResult;
   let previousVideoTime = null;
   while (Date.now() < deadline) {
@@ -966,7 +967,9 @@ export async function waitForVerifiedSession(session, timeoutMs, expectedTheme, 
       lastResult.pass &&= lastResult.video.progressing;
     }
     if (lastResult.pass) return lastResult;
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    const now = Date.now();
+    const interval = now - startedAt < 2000 ? 100 : 500;
+    if (now < deadline) await new Promise((resolve) => setTimeout(resolve, Math.min(interval, deadline - now)));
   }
   return lastResult;
 }
@@ -1004,9 +1007,6 @@ async function runOneShot(options) {
       try {
         if (options.mode === "remove") await removeFromSession(session);
         else if (options.mode === "once") await applyToSession(session, loadedPayload);
-        if (options.mode === "once") {
-          await new Promise((resolve) => setTimeout(resolve, 850));
-        }
         if (options.reload) {
           await session.send("Page.reload", { ignoreCache: true });
           await new Promise((resolve) => setTimeout(resolve, 1600));
@@ -1096,6 +1096,7 @@ async function runWatch(options) {
     loadedPayload = await loadPayload(options.themeDir);
     lastStrongThemeAuditAt = Date.now();
     paused = await fileExists(options.pauseFile);
+    const discoveryDeadline = Date.now() + 10000;
     while (!stopping) {
       if (identityAnchor.closed) {
         console.error("[dream-skin] original CDP browser identity closed; watcher is stopping instead of reconnecting");
@@ -1324,7 +1325,8 @@ async function runWatch(options) {
           session.close();
         }
       }
-      const starting = [...pendingTargets.values()].some(pending => pending.startedAt !== null);
+      const starting = (!paused && targets.length === 0 && Date.now() < discoveryDeadline) ||
+        [...pendingTargets.values()].some(pending => pending.startedAt !== null);
       await new Promise((resolve) => setTimeout(resolve, starting ? 50 : 1200));
     }
   } finally {

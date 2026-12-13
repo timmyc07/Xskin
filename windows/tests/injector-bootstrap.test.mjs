@@ -126,7 +126,7 @@ assert.match(source, /Page\.removeScriptToEvaluateOnNewDocument/,
 console.log("PASS: Windows early injection is shell-guarded, generation-safe, ordered before probing, and fallback-scoped.");
 
 const watchSource = source.slice(source.indexOf('async function runWatch'), source.indexOf('\nif (path.resolve(process.argv[1]'));
-for (const mode of ['late-shell', 'auxiliary', 'guest', 'stop', 'pause']) {
+for (const mode of ['late-target', 'late-shell', 'auxiliary', 'guest', 'stop', 'pause']) {
   const events = new EventEmitter();
   const calls = [];
   const pauses = [];
@@ -142,18 +142,25 @@ for (const mode of ['late-shell', 'auxiliary', 'guest', 'stop', 'pause']) {
   const context = {
     process:events, Date:{now:() => clock}, STRONG_THEME_AUDIT_MS:30000,
     TokenUsageReader:class {}, watchUsageOverlay() {return {close() {}};},
-    console:{error() {}, log() {if (['late-shell', 'guest'].includes(mode)) stop();}},
+    console:{error() {}, log() {if (['late-target', 'late-shell', 'guest'].includes(mode)) stop();}},
     setTimeout(callback, ms) {pauses.push(ms); clock += ms; if (mode === 'stop' || (mode === 'auxiliary' && pauses.filter(value => value === 1200).length === 3)) stop(); return setImmediate(callback);},
     async connectBrowserIdentityAnchor() {return anchor;},
     async loadPayload() {return {fingerprint:'fixture', sourceStamp:'stamp', payload:'', theme:{id:'fixture'}, videoSource:{}};},
     async fileExists() {return mode === 'pause' && ++pauseChecks > 2;},
     async readThemeSourceStamp() {return 'stamp';},
-    async listAppTargets() {return [{id:'fixture', type:mode === 'guest' ? 'webview' : 'page'}];},
+    async listAppTargets() {
+      if (mode === 'late-target' && clock < 100) return [];
+      return [{id:'fixture', type:mode === 'guest' ? 'webview' : 'page'}];
+    },
     async connectTarget() {calls.push('connect'); return session;},
     async registerEarlyPayload() {calls.push('register'); return 'early';},
     earlyPayloadFor() {return '';},
     async removeEarlyPayload() {calls.push('unregister');},
-    async probeSession() {probes++; calls.push('probe'); return {codex:['late-shell', 'guest'].includes(mode) && probes > 2, readyState:'complete'};},
+    async probeSession() {
+      probes++;
+      calls.push('probe');
+      return {codex:mode === 'late-target' || (['late-shell', 'guest'].includes(mode) && probes > 2), readyState:'complete'};
+    },
     async attachVideoToSession() {calls.push('video');},
     async applyToSession() {calls.push('apply');},
     CdpIdentityMismatchError:class extends Error {},
@@ -161,7 +168,10 @@ for (const mode of ['late-shell', 'auxiliary', 'guest', 'stop', 'pause']) {
   await vm.runInNewContext(watchSource + '\nrunWatch({port:9335})', context);
   assert.equal(calls.filter(call => call === 'connect').length, 1, `${mode}: retain the original pending connection`);
   assert.equal(calls.filter(call => call === 'register').length, 1);
-  if (mode === 'late-shell') {
+  if (mode === 'late-target') {
+    assert.deepEqual(pauses, [50, 50, 1200], 'Wait briefly for the first target, then return to idle polling.');
+    assert.equal(calls.filter(call => call === 'video').length, 1);
+  } else if (mode === 'late-shell') {
     assert.equal(probes, 3);
     assert.deepEqual(pauses.slice(0, 2), [50, 50], 'Probe pending startup shells promptly instead of waiting for the steady-state heartbeat.');
     assert.equal(pauses.at(-1), 1200, 'Restore idle polling once the shell is ready.');

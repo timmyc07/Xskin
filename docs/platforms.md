@@ -9,6 +9,8 @@
 
 On Windows, a hidden window with suspended video can finish startup before its first frame decodes. Xskin still verifies the selected artwork, stylesheet and mask. Visible windows retain the first-frame check.
 
+Windows checks for a newly opened renderer promptly during startup and starts verification as soon as the watcher or reapply command hands off the theme. Visible video still has to decode and show playback progress.
+
 Two community animation launchers use a dedicated entry for the first launch. The macOS launcher uses Launch Services and the Windows launcher activates the registered package. [macOS launcher source](https://github.com/panding999/codex-startup-animation/blob/c743c2b5eceaa7be9dc511d23a1a77f7c4ce6248/extension/run.mjs) · [Windows launcher source](https://github.com/lilhuu/Codex-Startup-Windows/blob/10d986ca532564a7546c32838567eb01e94ef2dd/windows/launch.ps1)
 
 AutoSkin also handles the official icon on macOS. Its watcher polls, waits through a grace period and limits restarts. Xskin uses native notifications on macOS and checks each fresh launch before handing it off. [AutoSkin watcher source](https://github.com/Finderchangchang/codex-autoskin/blob/b021bf2244371848e2dbe6c39352b05ad4adf9d6/scripts/watch-dream-skin.sh)

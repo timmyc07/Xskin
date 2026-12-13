@@ -80,7 +80,8 @@ function Start-DreamSkinWatcher {
     $StderrPath -cne (Join-Path $script:fixtureState 'injector-error.log')) { throw 'The watcher lost its runtime, state root or diagnostic paths.' }
   Event 'injector'
   [IO.File]::WriteAllText((Join-Path $script:fixtureState 'injector'), 'running')
-  return @{ Id = 12345; HasExited = $false }
+  $script:fixtureWatcher = @{ Id = 12345; HasExited = $false }
+  return $script:fixtureWatcher
 }
 function Get-DreamSkinProcessStartedAt { return [datetime]::UtcNow.ToString('o') }
 function Invoke-DreamSkinNative {
@@ -92,6 +93,7 @@ function Invoke-DreamSkinNative {
     return @{ ExitCode = $(if ($script:fixtureMode -eq 'reapply-failure') { 2 } else { 0 }); Output = @('{}') }
   }
   Event 'verify'
+  if ($script:fixtureMode -eq 'watcher-exits-during-verify') { $script:fixtureWatcher.HasExited = $true }
   return @{ ExitCode = $(if ($script:fixtureMode -eq 'verify-failure') { 2 } else { 0 }); Output = @('{}') }
 }
 `);
@@ -211,14 +213,14 @@ function Invoke-DreamSkinNative {
   assert.equal((await run("paused", paused)).code, 0);
   assert.equal(await fs.readFile(path.join(paused, "paused"), "utf8"), "keep");
   assert.equal(await fs.readFile(path.join(paused, "events.txt"), "utf8"), "lock\nnormal\nunlock\n");
-  for (const mode of ["launch-failure", "verify-failure"]) {
+  for (const mode of ["launch-failure", "verify-failure", "watcher-exits-during-verify"]) {
     const state = path.join(temporary, mode);
     const failed = await run(mode, state);
     assert.equal(failed.code, 1, failed.output);
     const events = await fs.readFile(path.join(state, "events.txt"), "utf8");
     assert.equal(events.split("\n").filter(x => x === "launch").length, 1);
     assert.ok(!events.includes("normal"));
-    if (mode === "verify-failure") {
+    if (mode !== "launch-failure") {
       assert.ok(events.includes("stop-injector\nremove"));
       await fs.stat(path.join(state, "running"));
     }

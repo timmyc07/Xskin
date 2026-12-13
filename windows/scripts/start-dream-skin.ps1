@@ -149,7 +149,7 @@ try {
     if ((Get-Date) -ge $deadline) {
       throw "Codex did not expose a verified loopback connection on port $Port. It was left running; fully exit it before retrying Codex (Xskin)."
     }
-    Start-Sleep -Milliseconds 400
+    Start-Sleep -Milliseconds 150
     $cdpIdentity = Get-DreamSkinVerifiedCdpIdentity -Port $Port -Codex $codex
   }
   $watcherPathMatches = $previousState -and (Test-DreamSkinPathEqual -Left $previousState.injectorPath -Right $Injector)
@@ -250,7 +250,6 @@ try {
       '--theme-dir', $themePaths.Active, '--pause-file', $themePaths.PauseFile)
     $daemon = Start-DreamSkinWatcher -NodePath $node.Path -Arguments $injectorArgs `
       -WorkingDirectory $StateRoot -StdoutPath $StdoutPath -StderrPath $StderrPath
-    Start-Sleep -Milliseconds 500
     if ($daemon.HasExited) { throw "The injector exited during startup. See $StderrPath" }
 
     $injectorStartedAt = Get-DreamSkinProcessStartedAt -ProcessId $daemon.Id
@@ -293,6 +292,7 @@ try {
       '--browser-id', $cdpIdentity.BrowserId, '--timeout-ms', '30000', '--prepare-first-frame')
     Write-DreamSkinUtf8FileAtomically -Path $VerifyPath -Content (($verify.Output -join "`r`n") + "`r`n")
     if ($verify.ExitCode -ne 0) { throw "Dream Skin verification failed. See $VerifyPath" }
+    if ($daemon.HasExited) { throw "The injector exited during startup. See $StderrPath" }
   } catch {
     $startupError = $_
     $injectorStopped = $true
