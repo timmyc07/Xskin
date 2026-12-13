@@ -1,6 +1,6 @@
 # Windows Changelog
 
-## Unreleased
+## 1.10.1 — 2026-12-14
 
 - Apply backgrounds sooner by checking for the renderer and first video frames promptly, and remove fixed waits during startup and reapply.
 - Keep the saved video background applied when Codex starts hidden and the first frame has not decoded yet. Playback resumes when the window becomes visible.
