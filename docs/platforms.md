@@ -54,6 +54,10 @@ macOS/plugin **1.9.12** and Windows **1.9.12** share the embedded studio, comple
 
 The fixtures drive Xskin and simulated host events. Actual message delivery and navigation belong to the official desktop app and require separate end-to-end testing.
 
+## Composer menus
+
+On macOS and Windows, the composer’s Add menu uses the theme’s solid panel color for the menu and its sticky section headings. Descriptions use the theme’s secondary text color. Other floating panels retain their existing transparency.
+
 ## Full-screen previews
 
 The shared macOS and Windows skin leaves native full-screen preview dialogs in charge of their own backdrop. This prevents Xskin's floating-panel blur and tint from covering the whole window when an image preview opens over a PDF. The PDF zoom menu continues to use the normal theme.

@@ -16,6 +16,9 @@
     }
     .bg-surface, [class~="electron:bg-surface"] { background: var(--color-surface); }
     .bg-surface-secondary { background: var(--color-surface-secondary); }
+    .bg-surface-elevated-secondary { background: var(--color-surface-elevated-secondary, #303030); }
+    .suggestion-heading { position: sticky; top: 0; background: var(--suggestion-menu-header-background, var(--color-surface-elevated-secondary, #303030)); }
+    .text-codex-description { color: var(--color-codex-description, rgb(127 127 127 / .5)); }
     .native-header { position: sticky; }
     .native-header::before { content: ""; position: absolute; inset: 0; background: var(--color-surface); backdrop-filter: blur(12px); pointer-events: none; z-index: -1; }
     .native-header::after { content: ""; position: absolute; inset: 100% 0 auto; height: 8px; background: linear-gradient(var(--color-surface), transparent); pointer-events: none; }
@@ -53,6 +56,14 @@
       <section class="panel"><div data-material="clear" class="content bg-token-main-surface-primary">網站清單與資料列<br><button class="bg-token-text-primary text-token-bg-primary">開啟範例網站</button></div></section>
       <section class="panel bg-token-bg-elevated-primary" data-material="dialog"><h2>設定頁</h2><div class="content bg-token-bg-secondary" data-material="card">設定群組 <button role="switch" aria-checked="true">已開啟</button></div></section>
       <section class="panel"><h2>範本預覽保持原始內容</h2><img class="preview" alt="範例文件縮圖" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='90'%3E%3Cpath fill='%23202020' d='M0 0h400v90H0z'/%3E%3Ctext x='20' y='50' fill='white'%3EDocument preview%3C/text%3E%3C/svg%3E"></section>
+      <section data-composer-overlay-floating-ui>
+        <div class="panel bg-surface-elevated-secondary" data-material="opaque">
+          <div data-mention-list-scroll-area>
+            <h2 class="suggestion-heading text-codex-description" data-material="opaque">新增至對話</h2>
+            <div class="content"><button>規劃模式</button> <span class="text-codex-description">開啟規劃模式</span></div>
+          </div>
+        </div>
+      </section>
       <div class="panel dark bg-token-bg-elevated-primary" role="menu" data-material="floating"><h2>側欄更多選單</h2><div class="content"><button role="menuitem">專案</button> <button role="menuitem">圖像</button></div></div>
       <div class="panel bg-token-bg-elevated-primary" role="listbox" data-material="floating"><h2>下拉選單</h2><div class="content"><button role="option" aria-selected="false">範例選項</button></div></div>
       <div class="panel bg-token-bg-elevated-primary" role="dialog" data-material="dialog"><h2>對話框</h2><div class="content"><button>完成</button></div></div>
@@ -78,8 +89,11 @@
       const results = [...document.querySelectorAll('[data-material]')].map(node => {
         const background = getComputedStyle(node).backgroundColor;
         const alpha = background.startsWith('rgba') ? Number(background.match(/,\s*([\d.]+)\)$/)?.[1]) : 1;
-        const expected = !active ? alpha === 1 : node.dataset.material === 'clear' || (node.dataset.material === 'native-clear' && surface === 'codex') ? alpha === 0 : alpha > 0 && alpha < 1;
-        return { material: node.dataset.material, background, pass: expected };
+        const { material } = node.dataset;
+        const clear = material === 'clear' || (material === 'native-clear' && surface === 'codex');
+        const pass = !active || material === 'opaque' ? alpha === 1
+          : clear ? alpha === 0 : alpha > 0 && alpha < 1;
+        return { material, background, pass };
       });
       for (const node of document.querySelectorAll('[data-native-header]')) {
         for (const pseudo of ['::before', '::after']) {
@@ -89,6 +103,8 @@
           )});
         }
       }
+      const description = getComputedStyle(document.querySelector('span.text-codex-description')).color;
+      results.push({ description, pass: !active || description.startsWith('rgb(') });
       const control = getComputedStyle(document.querySelector('[role="switch"]')).backgroundColor;
       results.push({ nativeControl: control, pass: control === 'rgb(48, 128, 255)' });
       const inverted = getComputedStyle(document.querySelector('.text-token-bg-primary'));

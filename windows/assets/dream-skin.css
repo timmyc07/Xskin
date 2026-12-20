@@ -287,6 +287,12 @@ html.codex-dream-skin:is([data-dream-surface="codex"], [data-dream-surface="work
   --text-tertiary: var(--ds-muted) !important;
 }
 
+/* Keep conversation text behind the composer menu and scrolling rows behind its sticky headings. */
+html.codex-dream-skin:is([data-dream-surface="codex"], [data-dream-surface="work"]) [data-composer-overlay-floating-ui] :has(> [data-mention-list-scroll-area]) {
+  --color-surface-elevated-secondary: var(--ds-panel);
+  --color-codex-description: var(--ds-muted);
+}
+
 /* The native panel resizer uses a transparent full-window manual popover. */
 html.codex-dream-skin:is([data-dream-surface="codex"], [data-dream-surface="work"]) :is([role="menu"], [role="listbox"], [popover]:not(:where([popover="manual"].pointer-events-none)), [role="dialog"]):not(:where(.codex-dialog.fixed.inset-0)) {
   background: var(--ds-floating-surface) !important;

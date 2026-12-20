@@ -1,5 +1,9 @@
 # Windows Changelog
 
+## Unreleased
+
+- Give the composer’s Add menu and sticky section headings an opaque theme background so chat text and scrolling items stay hidden behind them.
+
 ## 1.10.1 — 2026-12-14
 
 - Apply backgrounds sooner by checking for the renderer and first video frames promptly, and remove fixed waits during startup and reapply.
