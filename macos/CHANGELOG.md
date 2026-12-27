@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Reduce chat stutter by updating token and cache counts in place and ignoring small video color fluctuations that used to restyle the entire window.
 - Give the composer’s Add menu and sticky section headings an opaque theme background so chat text and scrolling items stay hidden behind them.
 
 ## 1.9.16 — 2026-12-06

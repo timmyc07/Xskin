@@ -41,7 +41,7 @@
     typeof existingAnalysisCache.set === "function" ? existingAnalysisCache : new Map();
   window[ANALYSIS_CACHE_KEY] = analysisCache;
   let artAnalysis = typeof THEME.artKey === "string" ? analysisCache.get(THEME.artKey) ?? null : null;
-  let videoAccent = null;
+  let videoTone = null;
   let analysisTimer = null;
   let samplingNativeShell = false;
   let rootObserver = null;
@@ -232,14 +232,20 @@
       lastSample = time;
       context.drawImage(video, 0, 0, canvas.width, canvas.height);
       const accent = dominantAccent(context.getImageData(0, 0, canvas.width, canvas.height).data);
-      if (accent) {
-        videoAccent = accent;
+      const tone = accent && paletteTone(accent);
+      if (tone && videoTone) {
+        // Compare with the last applied tone so gradual scene changes still accumulate.
+        const delta = Math.abs(tone.hue - videoTone.hue);
+        if (Math.min(delta, 360 - delta) < 3 && Math.abs(tone.saturation - videoTone.saturation) < 0.025) return;
+      }
+      if (tone) {
+        videoTone = tone;
         applyTheme(document.documentElement, document.documentElement.getAttribute(SHELL_ATTR));
       }
     };
     const hide = () => {
-      if (videoAccent) {
-        videoAccent = null;
+      if (videoTone) {
+        videoTone = null;
         lastSample = -Infinity;
         applyTheme(document.documentElement, document.documentElement.getAttribute(SHELL_ATTR));
       }
@@ -315,7 +321,7 @@
       syncLayout: syncDotLayout,
       dispose: () => {
         disposed = true;
-        videoAccent = null;
+        videoTone = null;
         dotObserver?.disconnect();
         dotResize?.disconnect();
         if (dotFrame !== null) cancelAnimationFrame(dotFrame);
@@ -538,11 +544,15 @@
     } : null;
   };
 
-  const makeAdaptivePalette = (sample, shell) => {
+  const paletteTone = (sample) => {
     const source = sample || { r: 108, g: 126, b: 136 };
     const hsl = rgbToHsl(source);
     const hue = hsl.s < 0.12 ? 214 : hsl.h;
     const saturation = clamp(hsl.s, 0.38, 0.72);
+    return { hue, saturation };
+  };
+
+  const makeAdaptivePalette = ({ hue, saturation }, shell) => {
     const accent = hslToRgb({ h: hue, s: saturation, l: shell === "light" ? 0.42 : 0.66 });
     const accentAlt = hslToRgb({ h: hue + 12, s: saturation * 0.82, l: shell === "light" ? 0.52 : 0.73 });
     const secondary = hslToRgb({ h: hue - 24, s: saturation * 0.64, l: shell === "light" ? 0.56 : 0.62 });
@@ -583,8 +593,8 @@
 
   const applyTheme = (root, shell) => {
     const colors = THEME.colors || {};
-    const explicit = new Set(!videoAccent && Array.isArray(THEME.explicitColorKeys) ? THEME.explicitColorKeys : []);
-    const adaptive = makeAdaptivePalette(videoAccent ?? artAnalysis?.accentRgb, shell);
+    const explicit = new Set(!videoTone && Array.isArray(THEME.explicitColorKeys) ? THEME.explicitColorKeys : []);
+    const adaptive = makeAdaptivePalette(videoTone ?? paletteTone(artAnalysis?.accentRgb), shell);
     const legacyLight = !THEME.appearance && shell === "light";
     const structural = new Set(["background", "panel", "panelAlt", "text", "muted"]);
     const pick = (name) => {

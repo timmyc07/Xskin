@@ -20,7 +20,6 @@ function fixture({ surface = "codex", lang = "zh-TW" } = {}) {
       this.parentElement = null;
       this.dataset = {};
       this.attributes = new Map();
-      this.textContent = "";
       this.title = "";
       this.style = {
         values: new Map(),
@@ -28,6 +27,7 @@ function fixture({ surface = "codex", lang = "zh-TW" } = {}) {
         setProperty(name, value) { this.values.set(name, value); },
       };
     }
+    get textContent() { return this.children.map(child => child.textContent).join(""); }
     append(...children) {
       for (const child of children) {
         child.remove();
@@ -91,6 +91,7 @@ function fixture({ surface = "codex", lang = "zh-TW" } = {}) {
     hidden: false,
     documentElement: { lang },
     createElement: () => new Element(),
+    createTextNode: data => ({ data, get textContent() { return this.data; }, remove() {} }),
     querySelector() { assert.fail("The input owner does not depend on a separate page or portal"); },
     querySelectorAll(selector) {
       assert.equal(selector, "[data-composer-body]", "Identity resolution never depends on sidebar rows");
@@ -146,7 +147,11 @@ assert.equal(f.overlay.request().threadId, THREAD, "A local composer mounts usag
 assert.equal(f.text, "等待本機用量記錄");
 assert.equal(f.row.dataset.usageState, "waiting");
 assert.equal(f.cacheBar.parentElement.style.getPropertyValue("display"), "none", "No empty cache meter is shown before usage exists");
+const totalsNode = f.row.children[1].children[0];
+const cacheNode = f.row.children[2].children[1].children[0];
 assert.equal(f.overlay.update(f.sample()), true);
+assert.equal(f.row.children[1].children[0], totalsNode);
+assert.equal(f.row.children[2].children[1].children[0], cacheNode);
 assert.equal(f.row.dataset.usageState, "ready");
 assert.equal(f.cacheBar.parentElement.style.getPropertyValue("display"), "");
 assert.match(f.text, /Token 1,000.*快取 600.*上下文剩餘 75\.4%.*5時 額度剩餘 86\.2%.*7天 額度剩餘 92%.*方案 pro/);

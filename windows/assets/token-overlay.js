@@ -83,7 +83,7 @@
     parts.push(`${labels.plan} ${typeof snapshot?.planType === "string" && snapshot.planType ? snapshot.planType : labels.notProvided}`);
     const value = available ? parts.join(" · ") : disconnected ? labels.disconnected
       : `${snapshot?.running ? `${labels.running} · ` : ""}${labels.waiting}`;
-    if (text.textContent !== value) text.textContent = value;
+    if (text.data !== value) text.data = value;
     const sampledAt = Number.isFinite(snapshot?.totalTokens) ? snapshot.sampledAt : null;
     const title = (available
       ? `${labels.total} ${count(snapshot.totalTokens)} · ${labels.input} ${count(snapshot.inputTokens)} · ${labels.output} ${count(snapshot.outputTokens)} · ${labels.cache} ${count(snapshot.cachedInputTokens)} · ${labels.cacheNote}\n${labels.sampled} ${date(sampledAt)}`
@@ -110,7 +110,7 @@
       : Number.isFinite(totalWrite) && totalWrite > 0 ? `${labels.totalWrite} ${compact(totalWrite)}`
       : write === 0 || totalWrite === 0 ? `${labels.write} ${labels.unconfirmed}` : "";
     const cacheValue = `${labels.hit} ${percent(hit)}${writeLabel ? ` · ${writeLabel}` : ""}`;
-    if (cacheText.textContent !== cacheValue) cacheText.textContent = cacheValue;
+    if (cacheText.data !== cacheValue) cacheText.data = cacheValue;
     const cacheTitle = `${labels.hitDescription} · ${labels.input} ${count(input)} · ${labels.cache} ${count(cached)}\n${labels.write} ${count(write)} · ${labels.totalWrite} ${count(totalWrite)}\n${labels.writeNote}${write === 0 || totalWrite === 0 ? `\n${labels.zeroWrite}` : ""}\n${labels.sampled} ${date(sampledAt)}\n${labels.retention}`;
     if (cacheBar.parentElement.title !== cacheTitle) cacheBar.parentElement.title = cacheTitle;
     cacheBar.parentElement.style.setProperty("display", available ? "" : "none");
@@ -175,8 +175,11 @@
       fan.className = "dream-skin-usage-fan";
       fan.setAttribute("aria-hidden", "true");
       fan.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 10c-7-7-4-10 0-9 4 1 5 5 1 9Zm2 2c7-7 10-4 9 0-1 4-5 5-9 1Zm-2 2c7 7 4 10 0 9-4-1-5-5-1-9Zm-2-2C3 19 0 16 1 12s5-5 9-1Z"/><circle cx="12" cy="12" r="2"/></svg>';
-      text = document.createElement("span");
-      text.className = "dream-skin-usage-totals";
+      // Keep text nodes stable so updates do not invalidate the composer's entire subtree.
+      const totals = document.createElement("span");
+      totals.className = "dream-skin-usage-totals";
+      text = document.createTextNode("");
+      totals.append(text);
       const cache = document.createElement("span");
       cache.className = "dream-skin-usage-cache";
       cacheBar = document.createElement("span");
@@ -187,9 +190,11 @@
       cacheBar.setAttribute("aria-valuemax", "100");
       cacheFill = document.createElement("span");
       cacheBar.append(cacheFill);
-      cacheText = document.createElement("span");
-      cache.append(cacheBar, cacheText);
-      row.append(fan, text, cache);
+      const cacheLabel = document.createElement("span");
+      cacheText = document.createTextNode("");
+      cacheLabel.append(cacheText);
+      cache.append(cacheBar, cacheLabel);
+      row.append(fan, totals, cache);
     }
     if (anchor.previousElementSibling !== row) anchor.insertAdjacentElement("beforebegin", row);
     if (changed) {
