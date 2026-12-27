@@ -11,7 +11,7 @@ import { setTimeout as delay } from "node:timers/promises";
 const scriptPath = fileURLToPath(import.meta.url);
 const here = path.dirname(scriptPath);
 const root = path.resolve(here, "..");
-const SKIN_VERSION = "1.9.15";
+const SKIN_VERSION = "1.9.16";
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 const CDP_ID_PATTERN = /^[A-Za-z0-9._-]{1,200}$/;
 const MAX_CONFIG_BYTES = 1024 * 1024;
@@ -731,7 +731,7 @@ async function verifySession(session) {
     const chrome = document.getElementById('codex-dream-skin-chrome');
     const videoElement = document.getElementById('codex-dream-skin-video');
     const maskStyle = getComputedStyle(document.body, '::before');
-    const maskAlpha = /^rgba?\\(0,\\s*0,\\s*0(?:,\\s*([\\d.]+))?\\)$/.exec(maskStyle.backgroundColor);
+    const maskAlpha = /^rgba?\\(\\d+,\\s*\\d+,\\s*\\d+(?:,\\s*([\\d.]+))?\\)$/.exec(maskStyle.backgroundColor);
     const clearSurface = (node) => !node || (
       ['rgba(0, 0, 0, 0)', 'transparent'].includes(getComputedStyle(node).backgroundColor) &&
       getComputedStyle(node).backgroundImage === 'none'
