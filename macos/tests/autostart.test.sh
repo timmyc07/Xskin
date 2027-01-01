@@ -88,6 +88,37 @@ rm "$TEMPORARY/fail-bootstrap"
   if new_codex_launch_matches 321 FixtureStart; then exit 1; fi
 )
 
+# The observer reads launch events serially. A competing regular launch must
+# be handled while its queued notification is still fresh (under 15 seconds).
+(
+  . "$ROOT/scripts/common-macos.sh"
+  CODEX_EXE="/fixture/Official App"
+  function /bin/ps() {
+    case "$1" in
+      -axo)
+        printf '  44 %s Helper\n' "$CODEX_EXE"
+        [ "$SECONDS" -ge 1 ] || return 0
+        printf '  45 %s\n' "$CODEX_EXE"
+        if [ "$SECONDS" -eq 1 ]; then printf '  46 %s\n' "$CODEX_EXE"; fi ;;
+      -p) printf '%s%s\n' "$CODEX_EXE" "$flags" ;;
+    esac
+  }
+  function /bin/sleep() { SECONDS=$((SECONDS + 1)); }
+  verified_cdp_endpoint() { [ -n "$flags" ] && [ "$SECONDS" -ge 4 ]; }
+  flags=""
+  SECONDS=0
+  status=0
+  wait_for_cdp 19341 2>/dev/null || status=$?
+  if [ "$status" -ne 69 ] || [ "$SECONDS" -lt 2 ] || [ "$SECONDS" -ge 15 ]; then
+    printf 'Competing launch returned %s after %ss, expected 69 before 15s.\n' "$status" "$SECONDS" >&2
+    exit 1
+  fi
+  printf 'PASS: competing launch released the observer after %ss of simulated time (status %s).\n' "$SECONDS" "$status"
+  flags=" --remote-debugging-port=19341"
+  SECONDS=0
+  wait_for_cdp 19341
+)
+
 # Only launch events for fresh, ordinary processes may trigger a handoff.
 CURRENT_PID=101
 CURRENT_START=FixtureStart

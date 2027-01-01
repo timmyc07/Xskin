@@ -27,6 +27,7 @@ private struct StudioSnapshot: Decodable {
   let version: String
   let active: StudioMedia?
   let selection: StudioMedia?
+  let needsQuit: Bool
   let autostart: Bool
   let autostartLoaded: Bool
   let maskOpacity: Double
@@ -129,15 +130,16 @@ private final class StudioModel: ObservableObject {
   var busy: Bool { operation != nil }
   var hasPendingMask: Bool { maskEdited }
   var canApply: Bool {
-    !busy && !importFailed && previewReady && snapshot?.selection?.id != nil
+    !busy && !importFailed && previewReady && (snapshot?.selection?.id != nil || snapshot?.active?.applied == false)
   }
   var statusMessage: String {
     if let operation { return text(operation.messageKey) }
     if !errorMessage.isEmpty { return errorMessage }
+    if snapshot?.needsQuit == true { return text(.needsQuit) }
     if let notice { return text(notice) }
     if snapshot?.selection != nil { return text(.statusReady) }
     if snapshot?.active?.applied == true { return text(.statusApplied) }
-    return text(.statusChoose)
+    return text(snapshot?.active == nil ? .statusChoose : .statusSaved)
   }
   var resolution: String {
     dimensions.width > 0 ? "\(Int(dimensions.width)) × \(Int(dimensions.height))" : decoding ? text(.reading) : "—"
@@ -150,7 +152,7 @@ private final class StudioModel: ObservableObject {
   var applyLabel: String {
     if operation == .applying { return text(.applyBusy) }
     if snapshot?.selection != nil { return text(.applyButton) }
-    if snapshot?.active?.applied == true && notice != nil { return text(.applySuccess) }
+    if let active = snapshot?.active { return text(active.applied == true ? .applySuccess : .applySaved) }
     return text(.applyImport)
   }
 
@@ -211,10 +213,14 @@ private final class StudioModel: ObservableObject {
   }
 
   func apply() {
-    guard canApply, let id = snapshot?.selection?.id else { return }
+    guard canApply else { return }
+    let id = snapshot?.selection?.id
     player?.pause()
     operation = .applying
-    Task { await perform("apply", arguments: [id], operation: .applying) }
+    Task {
+      if let id { await perform("apply", arguments: [id], operation: .applying) }
+      else { await perform("apply-saved", operation: .applying) }
+    }
   }
 
   func setAutostart(_ enabled: Bool) {
@@ -590,7 +596,7 @@ private struct StudioView: View {
         }
         .padding(12).background(StudioStyle.surface, in: RoundedRectangle(cornerRadius: 12))
         HStack(alignment: .top, spacing: 7) {
-          Circle().fill(model.snapshot?.active == nil ? StudioStyle.muted : StudioStyle.accent).frame(width: 4, height: 4).padding(.top, 4)
+          Circle().fill(model.snapshot?.active?.applied == true ? StudioStyle.accent : StudioStyle.muted).frame(width: 4, height: 4).padding(.top, 4)
           Text(model.text(.activeBackground)).font(.system(size: 9)).foregroundColor(StudioStyle.muted)
           Text(model.snapshot?.active?.name ?? model.text(.notConfigured)).font(.system(size: 9)).lineLimit(1).truncationMode(.middle)
             .help(model.snapshot?.active?.name ?? model.text(.notConfigured))

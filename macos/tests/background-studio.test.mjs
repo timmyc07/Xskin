@@ -63,11 +63,18 @@ try {
   const version = await fs.readFile(path.join(root, "VERSION"), "utf8");
   await fs.writeFile(path.join(engine, "VERSION"), version);
   // Replace every runtime mutation before starting the native CLI.
-  await fs.writeFile(path.join(engine, "scripts/status-dream-skin-macos.sh"), '#!/bin/bash\nprintf \'{"session":"active"}\\n\'\n');
+  await fs.writeFile(path.join(engine, "scripts/status-dream-skin-macos.sh"), `#!/bin/bash
+if [ -f "$HOME/disconnected" ] || [ "$2" != --deep ]; then
+  echo '{"session":"active","codexRunning":true,"cdpOk":false}'
+else
+  echo '{"session":"active","codexRunning":true,"cdpOk":true}'
+fi
+`);
   await fs.writeFile(path.join(engine, "scripts/pause-dream-skin-macos.sh"), '#!/bin/bash\nprintf "pause\\n" >> "$HOME/pause-calls"\n');
   await fs.writeFile(path.join(engine, "scripts/start-dream-skin-macos.sh"), `#!/bin/bash
 set -eu
 printf '%s\\n' "$*" >> "$HOME/start-calls"
+if [ -f "$HOME/disconnected" ]; then exit 69; fi
 if [ -f "$HOME/fail-next-apply" ]; then
   /bin/rm "$HOME/fail-next-apply"
   printf 'PRIVATE_CHILD_STDOUT\\n'
@@ -126,6 +133,8 @@ esac
   await rejects(["recover", "extra"], "invalid_command");
   await rejects(["pause", "extra"], "invalid_command");
   await rejects(["resume", "extra"], "invalid_command");
+  await rejects(["apply-saved", "extra"], "invalid_command");
+  await rejects(["--embedded", "apply-saved"], "invalid_command");
   assert.equal((await success("pause")).active.path, initialStatus.active.path);
   assert.equal(await fs.readFile(path.join(home, "pause-calls"), "utf8"), "pause\n");
   assert.deepEqual(await readJson(configPath), initial, "Pausing never rewrites the saved theme or starts Codex");
@@ -240,6 +249,25 @@ esac
 
   const pending = await success("import", source);
   const beforeResumeConfig = await fs.readFile(configPath);
+  const calls = path.join(home, "start-calls");
+  await fs.writeFile(calls, "");
+  await fs.writeFile(path.join(home, "disconnected"), "");
+  const disconnected = await success("status");
+  assert.equal(disconnected.active.applied, false, "A surviving watcher without a connection is not active");
+  assert.equal(disconnected.needsQuit, true);
+  await rejects(["apply-saved"], "resume_unavailable");
+  await rejects(["apply", pending.selection.id], "resume_unavailable");
+  await rejects(["--embedded", "mask", "0.11"], "resume_unavailable");
+  assert.equal(await fs.readFile(calls, "utf8"), "\n\n--existing-only --reuse-watcher\n", "No second launch on a disconnected session");
+  assert.deepEqual(await readJson(configPath), previous);
+  assert.deepEqual((await success("status")).selection, pending.selection);
+  await fs.unlink(path.join(home, "disconnected"));
+  const saved = await success("apply-saved");
+  assert.equal(saved.messageCode, "applied");
+  assert.equal(saved.active.path, videoApplied.active.path);
+  assert.equal(saved.needsQuit, false);
+  assert.deepEqual(saved.selection, pending.selection);
+  assert.equal(await fs.readFile(calls, "utf8"), "\n\n--existing-only --reuse-watcher\n\n");
   for (const enabled of [false, true]) {
     await success("autostart", String(enabled));
     const resumed = await success("resume");

@@ -76,8 +76,11 @@ fi
 
 DEBUG_READY="false"
 if verified_cdp_endpoint "$PORT"; then DEBUG_READY="true"; fi
-if [ "$EXISTING_ONLY" = "true" ] && [ "$DEBUG_READY" != "true" ]; then
-  fail "No existing verified Codex connection is available. Codex was left unopened and unchanged."
+if [ "$DEBUG_READY" = "false" ]; then
+  if [ "$AUTOMATIC_HANDOFF" = false ] && codex_is_running; then
+    fail "Codex is already open without a verified Xskin connection. Fully quit Codex, then open Codex (Xskin). Your app was left running." 69
+  fi
+  [ "$EXISTING_ONLY" = false ] || fail "No existing verified Codex connection is available. Codex was left unopened and unchanged."
 fi
 
 if [ "$REUSE_WATCHER" = "true" ] && [ "$DEBUG_READY" = "true" ] && current_injector_is_running "$PORT"; then
@@ -101,8 +104,6 @@ if [ "$AUTOMATIC_HANDOFF" = true ]; then
   fi
   PORT="$(select_available_port "$PORT")"
   stop_new_codex_launch "$STARTUP_PID" "$STARTUP_STARTED_AT"
-elif codex_is_running && [ "$DEBUG_READY" = "false" ]; then
-  fail "Codex is already open without a verified Xskin connection. Fully quit Codex, then open Codex (Xskin). Your app was left running."
 fi
 
 if [ "$HOT_REUSED_WATCHER" != "true" ] && [ -f "$STATE_PATH" ]; then
@@ -115,14 +116,12 @@ if [ "$DEBUG_READY" = "false" ]; then
   [ "$AUTOMATIC_HANDOFF" = true ] || PORT="$(select_available_port "$PORT")"
   printf 'Launching Codex with skin debug port %s…\n' "$PORT" >&2
   launch_codex_with_cdp "$PORT"
-  # Start probing immediately instead of waiting for the native window to finish loading.
-  if [ "$FOREGROUND_INJECTOR" != "true" ]; then
-    INJECTOR_PID="$(launch_injector_daemon "$PORT")"
-  fi
-  if ! wait_for_cdp "$PORT"; then
-    [ -z "$INJECTOR_PID" ] || /bin/kill -TERM "$INJECTOR_PID" 2>/dev/null || true
+  wait_for_cdp "$PORT" || {
+    if [ "$?" -eq 69 ]; then
+      fail "Another Codex launch opened without the Xskin connection. Your app was left running." 69
+    fi
     fail "Codex did not expose a verified loopback CDP endpoint on port $PORT within 45 seconds. See $APP_LOG and $APP_ERROR_LOG"
-  fi
+  }
 fi
 
 if [ "$FOREGROUND_INJECTOR" = "true" ]; then
@@ -132,7 +131,6 @@ fi
 if [ -z "$INJECTOR_PID" ]; then
   INJECTOR_PID="$(launch_injector_daemon "$PORT")"
 fi
-/bin/sleep 0.15
 /bin/kill -0 "$INJECTOR_PID" 2>/dev/null || fail "The injector exited during startup. See $INJECTOR_ERROR_LOG"
 INJECTOR_STARTED_AT="$(process_started_at "$INJECTOR_PID")"
 [ -n "$INJECTOR_STARTED_AT" ] || fail "Could not record the injector process start time."

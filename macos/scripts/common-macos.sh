@@ -28,16 +28,16 @@ INJECTOR_JOB_LABEL="com.openai.codex-dream-skin-studio.injector"
 AUTOSTART_JOB_LABEL="com.openai.codex-dream-skin-studio.autostart"
 AUTOSTART_AGENT_PATH="$HOME/Library/LaunchAgents/$AUTOSTART_JOB_LABEL.plist"
 EXPECTED_CODEX_TEAM_ID="${CODEX_EXPECTED_TEAM_ID:-2DC432GLL2}"
-SKIN_VERSION="1.9.15"
+SKIN_VERSION="1.9.17"
 
 fail() {
-  local message="$*"
+  local message="$1"
   if [ -n "${START_ERROR_LOG:-}" ] && [ -n "${STATE_ROOT:-}" ]; then
     /bin/mkdir -p "$STATE_ROOT" 2>/dev/null || true
     printf '%s %s\n' "$(/bin/date -u '+%Y-%m-%dT%H:%M:%SZ')" "$message" >> "$START_ERROR_LOG" 2>/dev/null || true
   fi
   printf 'Codex Dream Skin Studio: %s\n' "$message" >&2
-  exit 1
+  exit "${2:-1}"
 }
 
 notify_user() {
@@ -170,14 +170,9 @@ require_macos_runtime() {
 }
 
 codex_main_pids() {
-  local pid
-  local command_line
-  while read -r pid command_line; do
-    [ -n "$pid" ] || continue
-    case "$command_line" in
-      "$CODEX_EXE"*) printf '%s\n' "$pid" ;;
-    esac
-  done < <(/bin/ps -axo pid=,command=)
+  /bin/ps -axo pid=,comm= | /usr/bin/awk -v exe="$CODEX_EXE" '
+    { pid = $1; sub(/^[[:space:]]*[0-9]+[[:space:]]+/, ""); if ($0 == exe) print pid }
+  '
 }
 
 codex_is_running() {
@@ -350,13 +345,24 @@ select_available_port() {
 
 wait_for_cdp() {
   local port="$1"
-  local deadline=$((SECONDS + 45))
-  local last_note=0
-  while [ "$SECONDS" -lt "$deadline" ]; do
+  local started=$SECONDS checked=$SECONDS last_note=$SECONDS pid command_line
+  while [ $((SECONDS - started)) -lt 45 ]; do
     verified_cdp_endpoint "$port" && return 0
+    # A regular launch can win the single-instance race. Release the observer
+    # while the queued launch is still eligible for its own handoff.
+    if [ "$SECONDS" -gt "$checked" ]; then
+      checked=$SECONDS
+      pid="$(codex_main_pids)"
+      if [[ "$pid" =~ ^[0-9]+$ ]] && command_line="$(/bin/ps -p "$pid" -o command= 2>/dev/null)"; then
+        case "$command_line" in
+          *--remote-debugging-port=*) ;;
+          "$CODEX_EXE"|"$CODEX_EXE "*) return 69 ;;
+        esac
+      fi
+    fi
     if [ $((SECONDS - last_note)) -ge 8 ]; then
       last_note=$SECONDS
-      printf 'Waiting for Codex debug port %s… (%ss)\n' "$port" "$SECONDS" >&2
+      printf 'Waiting for Codex debug port %s… (%ss)\n' "$port" "$((SECONDS - started))" >&2
     fi
     /bin/sleep 0.35
   done
