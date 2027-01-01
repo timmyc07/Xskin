@@ -1,16 +1,16 @@
 # Xskin user guide
 
-**Xskin 1.9.15** provides the in-Codex panel at **More → Xskin** on both platforms and coordinates background updates with page reloads. See [installation](in-app-studio.md) and [compatibility notes](platforms.md).
+**Xskin 1.9.17 for macOS** can restore your saved background directly from the native app. The embedded panel is available at **More → Xskin** on both platforms. See [installation](in-app-studio.md) and [compatibility notes](platforms.md).
 
 Xskin is a standalone native macOS app. Import local images or MP4s, inspect a native preview, and apply them as Codex backgrounds from one focused window.
 
 ## Install and open
 
-[Download Xskin 1.9.15 for macOS](https://github.com/timmyc07/Xskin/releases/download/v1.9.15/Xskin-v1.9.15-macos-arm64.zip), extract the archive, and move **Xskin.app** to Applications. Windows users should download the separate [Windows 1.10.1 package](https://github.com/timmyc07/Xskin/releases/tag/windows-v1.10.1). The prebuilt macOS app requires **macOS 13 or later, Apple Silicon, and official Codex Desktop**. It uses a verified runtime bundled with Codex; no separate Node.js, package manager, or Xcode installation is needed.
+[Download Xskin 1.9.17 for macOS](https://github.com/timmyc07/Xskin/releases/download/v1.9.17/Xskin-v1.9.17-macos-arm64.zip), extract the archive, and move **Xskin.app** to Applications. Windows users should download the separate [Windows 1.10.1 package](https://github.com/timmyc07/Xskin/releases/tag/windows-v1.10.1). The prebuilt macOS app requires **macOS 13 or later, Apple Silicon, and official Codex Desktop**. It uses a verified runtime bundled with Codex; no separate Node.js, package manager, or Xcode installation is needed.
 
 The release uses an ad-hoc signature and has not been notarized with Apple Developer ID. macOS may show a source verification warning. Confirm that the download came from this project's Release page before opening it.
 
-For the embedded panel, download the [macOS plugin 1.9.15 ZIP](https://github.com/timmyc07/Xskin/releases/download/v1.9.15/xskin-plugin-v1.9.15.zip), retain the complete folder and run these commands inside it:
+For the embedded panel, download the [macOS plugin 1.9.17 ZIP](https://github.com/timmyc07/Xskin/releases/download/v1.9.17/xskin-plugin-v1.9.17.zip), retain the complete folder and run these commands inside it:
 
 When updating an existing installation from a different extracted path, first run `codex plugin marketplace remove codex-background-studio-local`, then run the two commands below. This replaces only the Xskin marketplace source; keep existing background data and other marketplaces.
 
@@ -20,6 +20,10 @@ codex plugin add codex-background-studio@codex-background-studio-local
 ```
 
 Open **More → Xskin** inside Codex, or ask Codex to “Open Xskin”. The plugin opens an embedded panel; the separate native app remains available. Existing saved media/preferences are shared, and embedded Apply requires an existing verified background connection. See [connection and startup requirements](in-app-studio.md#applying-without-interrupting-the-current-app).
+
+## Restore the saved background on macOS
+
+Open **Xskin.app** and click **Apply saved background**. If ChatGPT or Codex is open without a background connection, quit it with ⌘Q and click Apply in Xskin. The button opens Codex with your existing image or video and mask depth. When an import is pending, Apply uses the previewed file. To resume the previous background while keeping that import, use **Resume** in the connected embedded panel.
 
 ## Import, preview, and apply
 

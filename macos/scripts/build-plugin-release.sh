@@ -7,9 +7,8 @@ set -euo pipefail
   exit 1
 }
 ROOT="$(cd "$(dirname "$0")/../.." && pwd -P)"
-VERSION="$(/usr/bin/plutil -extract version raw -o - "$ROOT/plugin.json")"
+VERSION="$(/usr/bin/tr -d '[:space:]' < "$ROOT/macos/VERSION")"
 ARCHIVE="${1:-$ROOT/macos/release/xskin-plugin-v$VERSION.zip}"
-npm run build --prefix "$ROOT/plugin" >/dev/null
 "$ROOT/macos/scripts/build-native-studio.sh" "$ROOT/macos/native/Xskin.app" >/dev/null
 TMP="$(/usr/bin/mktemp -d /tmp/codex-background-plugin.XXXXXX)"
 PACKAGE="$TMP/codex-background-studio"
@@ -18,7 +17,21 @@ trap '/bin/rm -rf "$TMP"' EXIT
 /bin/mkdir -p "$PACKAGE/.agents/plugins" "$PACKAGE/docs" "$PACKAGE/macos" "$PACKAGE/plugin"
 /bin/cp "$ROOT/plugin.json" "$ROOT/mcp.json" "$PACKAGE/"
 /bin/cp "$ROOT/plugin/launch-macos.sh" "$PACKAGE/plugin/"
-/usr/bin/rsync -a "$ROOT/plugin/dist/" "$PACKAGE/plugin/dist/"
+# Build the macOS plugin with its own version without changing Windows metadata.
+mkdir "$TMP/plugin"
+cp -R "$ROOT/plugin/ui" "$ROOT/plugin/"*.mjs "$ROOT/plugin/package.json" "$TMP/plugin/"
+ln -s "$ROOT/plugin/node_modules" "$TMP/plugin/node_modules"
+ln -s "$ROOT/macos" "$TMP/macos"
+node - "$VERSION" "$PACKAGE/plugin.json" "$TMP/plugin/package.json" <<'NODE'
+const fs = require("node:fs");
+const [version, ...files] = process.argv.slice(2);
+for (const file of files) {
+  const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
+  fs.writeFileSync(file, JSON.stringify({ ...manifest, version }, null, 2) + "\n");
+}
+NODE
+node "$TMP/plugin/build.mjs"
+mv "$TMP/plugin/dist" "$PACKAGE/plugin/dist"
 /bin/cp "$ROOT/.agents/plugins/marketplace.json" "$PACKAGE/.agents/plugins/"
 /bin/cp "$ROOT/docs/background-panel.md" "$ROOT/docs/panel-design.md" "$ROOT/docs/in-app-studio.md" "$PACKAGE/docs/"
 /usr/bin/rsync -a --exclude '.DS_Store' "$ROOT/skills/" "$PACKAGE/skills/"
