@@ -27,7 +27,7 @@ SKIN_VERSION=fixture
 discover_codex_app() { :; }
 require_macos_runtime() { echo verify >> "$SCRIPT_DIR/checks"; NODE="${FIXTURE_NODE:-$SCRIPT_DIR/node}"; }
 ensure_state_root() { :; }
-fail() { printf '%s\n' "$*" >&2; exit 1; }
+fail() { printf '%s\n' "$1" >&2; exit "${2:-1}"; }
 state_field() { case "$1" in port) printf 19341 ;; injectorPid) printf '%s' "${FIXTURE_INJECTOR_PID:-}" ;; session) if [ -f "$SCRIPT_DIR/paused" ]; then printf paused; else printf active; fi ;; esac; }
 codex_is_running() { [ -f "$SCRIPT_DIR/running" ]; }
 verified_cdp_endpoint() { [ -f "$SCRIPT_DIR/running" ] && [ ! -f "$SCRIPT_DIR/no-cdp" ]; }
@@ -36,7 +36,10 @@ launch_codex_normally() { printf 'normal\n' >> "$SCRIPT_DIR/events"; touch "$SCR
 select_available_port() { printf 19341; }
 launch_codex_with_cdp() { printf 'launch\n' >> "$SCRIPT_DIR/events"; touch "$SCRIPT_DIR/running"; }
 launch_injector_daemon() { printf 'inject\n' >> "$SCRIPT_DIR/events"; /bin/sleep 120 >/dev/null 2>&1 & local daemon=$!; printf '%s\n' "$daemon" >> "$SCRIPT_DIR/daemon-pids"; printf '%s' "$daemon"; }
-wait_for_cdp() { [ ! -f "$SCRIPT_DIR/no-cdp" ]; }
+wait_for_cdp() {
+  [ ! -f "$SCRIPT_DIR/competing-launch" ] || return 69
+  [ ! -f "$SCRIPT_DIR/no-cdp" ]
+}
 process_started_at() { printf FixtureStart; }
 codex_main_pids() { printf '%s' "$PPID"; }
 write_state() { printf '{}' > "$STATE_PATH"; }
@@ -92,10 +95,22 @@ touch "$TEMPORARY/scripts/no-cdp"
 rm -f "$TEMPORARY/scripts/events"
 if bash "$launch" >/dev/null 2>&1; then exit 1; fi
 [ ! -e "$TEMPORARY/scripts/events" ]
+for mode in "" --existing-only; do
+  status=0
+  bash "$TEMPORARY/scripts/start-dream-skin-macos.sh" ${mode:+"$mode"} >/dev/null 2>&1 || status=$?
+  [ "$status" -eq 69 ] && [ ! -e "$TEMPORARY/scripts/events" ] || exit 1
+done
 rm "$TEMPORARY/scripts/running" "$TEMPORARY/scripts/state/state.json"
 if bash "$launch" >/dev/null 2>&1; then exit 1; fi
-[ "$(cat "$TEMPORARY/scripts/events")" = $'launch\ninject' ]
-touch "$TEMPORARY/scripts/state/agent.plist"
+[ "$(cat "$TEMPORARY/scripts/events")" = launch ]
+touch "$TEMPORARY/scripts/state/agent.plist" "$TEMPORARY/scripts/competing-launch"
+rm "$TEMPORARY/scripts/events"
+status=0
+bash "$TEMPORARY/scripts/start-dream-skin-macos.sh" --restart-new-launch 321 FixtureStart >/dev/null 2>&1 || status=$?
+[ "$status" -eq 69 ]
+[ "$(cat "$TEMPORARY/scripts/events")" = $'quit-new:321\nlaunch' ]
+[ ! -e "$TEMPORARY/scripts/state/state.json" ]
+rm "$TEMPORARY/scripts/competing-launch"
 for attempt in 1 2 3; do
   touch "$TEMPORARY/scripts/running" "$TEMPORARY/scripts/no-cdp"
   rm -f "$TEMPORARY/scripts/events" "$TEMPORARY/scripts/state/state.json"
