@@ -11,7 +11,7 @@ import { setTimeout as delay } from "node:timers/promises";
 const scriptPath = fileURLToPath(import.meta.url);
 const here = path.dirname(scriptPath);
 const root = path.resolve(here, "..");
-const SKIN_VERSION = "1.9.17";
+const SKIN_VERSION = "1.9.18";
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 const CDP_ID_PATTERN = /^[A-Za-z0-9._-]{1,200}$/;
 const MAX_CONFIG_BYTES = 1024 * 1024;
@@ -207,7 +207,7 @@ class CdpSession {
   }
 }
 
-async function listAppTargets(port, signal) {
+export async function listAppTargets(port, signal) {
   const controller = new AbortController();
   const abort = () => controller.abort();
   if (signal?.aborted) abort();
@@ -247,6 +247,31 @@ async function probeSession(session) {
   })()`);
 }
 
+export async function backgroundHealth(session, repair = false) {
+  return session.evaluate(`(() => {
+    const surface = (${detectSurface.toString()})();
+    if (!surface) return null;
+    const state = window.__CODEX_DREAM_SKIN_STATE__;
+    const disabled = Boolean(window.__CODEX_DREAM_SKIN_DISABLED__);
+    const root = document.documentElement;
+    const style = () => document.getElementById('codex-dream-skin-style');
+    const active = () => root.classList.contains('codex-dream-skin') && Boolean(style()?.firstChild);
+    const video = state?.videoStatus?.() ?? null;
+    const videoPresent = Boolean(document.getElementById('codex-dream-skin-video'));
+    if (${repair} && !disabled && state?.surface === surface) {
+      if (!active()) state.ensure();
+      if (videoPresent && video && !video.suspended && !video.failed &&
+        (video.paused || !root.hasAttribute('data-dream-video-ready'))) state.resumeVideo();
+    }
+    return {
+      surface, disabled, video, videoPresent,
+      installed: !disabled && state?.surface === surface && active(),
+      themeId: state?.themeId ?? null, videoKey: state?.videoKey ?? null,
+      styleRevision: style()?.dataset.dreamSkinStyleRevision ?? null,
+    };
+  })()`);
+}
+
 async function waitForCodexProbe(session, timeoutMs = 1800) {
   const deadline = Date.now() + timeoutMs;
   let probe = null;
@@ -258,7 +283,7 @@ async function waitForCodexProbe(session, timeoutMs = 1800) {
   return probe;
 }
 
-async function connectTarget(target, port) {
+export async function connectTarget(target, port) {
   return new CdpSession(target, port).open();
 }
 
@@ -1036,7 +1061,7 @@ export function earlyPayloadFor(payload, revision) {
   })()`;
 }
 
-function watchPayloadSources(themeDir, onDirty) {
+function watchPayloadSources(themeDir, onDirty, onWake) {
   const assetsRoot = path.join(root, "assets");
   const themeRoot = themeDir ?? assetsRoot;
   const watchers = [];
@@ -1045,6 +1070,7 @@ function watchPayloadSources(themeDir, onDirty) {
     try {
       watcher = watchFs(directory, { persistent: false }, (_event, filename) => {
         const name = filename ? String(filename) : "";
+        if (kind === "theme" && name === ".xskin-wake") return onWake();
         const staticChanged = directory === assetsRoot &&
           (!name || name === "dream-skin.css" || name === "renderer-inject.js" || name === "token-overlay.js");
         if (kind === "static" && !staticChanged) return;
@@ -1086,11 +1112,12 @@ async function runWatch(options) {
     return next;
   };
   let discoveryDelayMs = 100;
+  let emptyDelayMs = 100;
   let outageStartedAt = null;
   let lastListErrorAt = 0;
-  const discovery = new AbortController();
-  const pause = (ms) => delay(ms, undefined, { signal: discovery.signal }).catch((error) => {
-    if (!discovery.signal.aborted) throw error;
+  let discovery = new AbortController();
+  const pause = (ms, signal = discovery.signal) => delay(ms, undefined, { signal }).catch((error) => {
+    if (!signal.aborted) throw error;
   });
   const stop = () => { stopping = true; discovery.abort(); };
   process.on("SIGINT", stop);
@@ -1129,7 +1156,7 @@ async function runWatch(options) {
           }).catch(() => {});
         }
         record.earlyScriptId = nextIdentifier;
-        record.needsLoadFallback = !nextIdentifier;
+        record.playback = null;
         if (stopping) break;
         if (record.ready) await applyToSession(session, current);
         else await session.evaluate(earlyPayloadFor(current.payload, current.revision));
@@ -1154,17 +1181,29 @@ async function runWatch(options) {
       });
     }, 45);
   };
-  const closePayloadWatchers = watchPayloadSources(options.themeDir, queuePayloadRefresh);
+  const closePayloadWatchers = watchPayloadSources(options.themeDir, queuePayloadRefresh, () => {
+    if (stopping) return;
+    for (const record of sessions.values()) {
+      record.nextProbeAt = 0;
+      record.playback = null;
+    }
+    discovery.abort();
+    discovery = new AbortController();
+    discoveryDelayMs = emptyDelayMs = 100;
+    outageStartedAt = null;
+  });
 
   try {
     while (!stopping) {
       let targets = [];
+      const { signal } = discovery;
       try {
-        targets = await listAppTargets(options.port, discovery.signal);
+        targets = await listAppTargets(options.port, signal);
         discoveryDelayMs = 100;
         outageStartedAt = null;
       } catch (error) {
         if (stopping) break;
+        if (signal.aborted) continue;
         outageStartedAt ??= Date.now();
         if (Date.now() - lastListErrorAt >= discoveryLogIntervalMs(discoveryDelayMs)) {
           console.error(`[dream-skin] ${new Date().toISOString()} ${error.message}`);
@@ -1195,17 +1234,26 @@ async function runWatch(options) {
           let session = record?.session;
           try {
             if (record?.ready) {
-              const reload = record.reload;
-              if (!reload) continue;
-              if (Date.now() >= reload.deadline) { record.reload = null; continue; }
-              if (!(await probeSession(session))?.codex || stopping || record.reload !== reload) continue;
-              record.reload = null;
-              const earlyApplied = await session.evaluate(
-                `window.__CODEX_DREAM_SKIN_EARLY_APPLIED__ === ${JSON.stringify(current.revision)}`,
-              );
-              if (stopping) continue;
-              if (earlyApplied) await attachVideoToSession(session, current.videoSource);
-              else await applyToSession(session, current);
+              const now = Date.now();
+              if (record.nextProbeAt > now) continue;
+              record.nextProbeAt = now + 4000;
+              const health = await backgroundHealth(session, true);
+              const previous = record.playback;
+              record.playback = null;
+              if (stopping || !health || health.disabled || !record.nextProbeAt) continue;
+              if (!health.installed || health.themeId !== current.theme.id ||
+                health.videoKey !== (current.theme.videoKey ?? null) || health.styleRevision !== current.styleRevision) {
+                await applyToSession(session, current);
+              } else if (current.videoSource && !health.video?.suspended) {
+                const video = health.video;
+                const stalled = previous && video && now - previous.at >= 4000 && video.currentTime === previous.time &&
+                  video.quality?.totalFrames === previous.frames;
+                if (!health.videoPresent || !video || video.failed || stalled) {
+                  await attachVideoToSession(session, current.videoSource);
+                } else {
+                  record.playback = { at: now, time: video.currentTime, frames: video.quality?.totalFrames };
+                }
+              }
               continue;
             }
             if (!record) {
@@ -1213,15 +1261,13 @@ async function runWatch(options) {
               if (stopping) { session.close(); break; }
               // The same guest origin also serves ordinary Chat. Probe it before sending theme assets.
               const pendingAt = target.type === "webview" ? null : Date.now();
-              record = { session, earlyScriptId: null, needsLoadFallback: false, ready: false, pendingAt, nextProbeAt: 0 };
+              record = { session, earlyScriptId: null, ready: false, pendingAt, nextProbeAt: 0 };
               sessions.set(target.id, record);
               if (pendingAt !== null) {
                 try {
                   record.earlyScriptId = await registerEarly(session, current.payload, current.revision);
-                  record.needsLoadFallback = !record.earlyScriptId;
                   if (!stopping) await session.evaluate(earlyPayloadFor(current.payload, current.revision));
                 } catch (error) {
-                  record.needsLoadFallback = true;
                   console.error(`[dream-skin] early injection unavailable: ${error.message}`);
                 }
               }
@@ -1242,12 +1288,11 @@ async function runWatch(options) {
             }
             if (record.pendingAt === null) {
               record.earlyScriptId = await registerEarly(session, current.payload, current.revision).catch(() => null);
-              record.needsLoadFallback = !record.earlyScriptId;
             }
+            record.nextProbeAt = Date.now() + 4000;
             session.on("Page.loadEventFired", () => {
-              if (!stopping && (record.needsLoadFallback || current.videoSource)) {
-                record.reload = { deadline: Date.now() + 10000 };
-              }
+              record.nextProbeAt = 0;
+              record.playback = null;
             });
             const earlyApplied = record.pendingAt !== null && await session.evaluate(
               `window.__CODEX_DREAM_SKIN_EARLY_APPLIED__ === ${JSON.stringify(current.revision)}`,
@@ -1268,8 +1313,9 @@ async function runWatch(options) {
         }
       });
       const pending = [...sessions.values()].some(record => !record.ready && record.pendingAt !== null);
-      const pollDelay = pending ? 50 : sessions.size ? 800 : (targets.length ? 250 : 100);
-      await pause(pollDelay);
+      const pollDelay = pending ? 50 : sessions.size ? 800 : emptyDelayMs;
+      emptyDelayMs = sessions.size ? 100 : Math.min(800, emptyDelayMs * 2);
+      await pause(pollDelay, signal);
     }
   } finally {
     for (const record of sessions.values()) record.usageWatcher?.close();

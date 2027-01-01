@@ -24,6 +24,7 @@ enum XskinText: String, CaseIterable {
   case mediaFormats, importBackground, changeBackground, dropHint, chooseFile, chooseFileHelp, fileLimits, importPanelHint, importMedia, importMenu
   case autostartLabel, autostartHint, activeBackground, notConfigured, autostartUnavailable, maskDepth, light, dark, entireWindow, language, localProcessing, privacy
   case statusPrefix, statusReady, statusApplied, statusChoose, operationLoading, operationImporting, operationApplying, operationAutostart, operationMask, applyBusy, applyButton, applySuccess, applyImport
+  case reconnecting, waitingWindow, waitingApp, backgroundMissing, watcherMissing, probeUnavailable, backgroundPaused
   case applySaved, statusSaved, needsQuit = "resume_unavailable"
   case launchFailed, resourcesUnavailable, responseInvalid, maskResponseInvalid, localFileRequired, dropOneFile, dropUnreadable, fileUnreadable, imageDecode, videoUnplayable, videoNoFrames, videoDecode, mediaUnsupported
   case imported, applied, maskUpdated = "mask_updated", autostartEnabled = "autostart_enabled", autostartDisabled = "autostart_disabled"
@@ -34,6 +35,13 @@ enum XskinText: String, CaseIterable {
 enum XskinLocalization {
   // Each row follows XskinLanguage.allCases: English, Traditional Chinese, Simplified Chinese, Japanese.
   private static let translations: [XskinText: [String]] = [
+    .reconnecting: ["Waiting for the background connection", "正在等待背景連線", "正在等待背景连接", "背景の接続を待っています"],
+    .waitingWindow: ["Waiting for a window", "等待開啟視窗", "等待打开窗口", "ウインドウを待機中"],
+    .waitingApp: ["Waiting for the app to open", "等待開啟官方 App", "等待打开官方 App", "アプリの起動を待機中"],
+    .backgroundMissing: ["Connected. Background not visible yet.", "已連線，背景尚未顯示", "已连接，背景尚未显示", "接続済み。背景の表示を待っています"],
+    .watcherMissing: ["Background service disconnected", "背景服務已中斷", "背景服务已中断", "背景サービスが切断されました"],
+    .probeUnavailable: ["Cannot verify the window. Refresh to retry.", "無法確認視窗狀態，請重新整理", "无法确认窗口状态，请刷新", "ウインドウを確認できません。更新してください"],
+    .backgroundPaused: ["Background paused", "背景已暫停", "背景已暂停", "背景を一時停止中"],
     .refreshStatus: ["Refresh background status", "重新整理背景狀態", "刷新背景状态", "背景の状態を更新"],
     .preview: ["Preview", "畫面預覽", "画面预览", "プレビュー"],
     .source: ["Source", "素材來源", "素材来源", "素材"],

@@ -5,6 +5,21 @@ private let managedBundleID = "com.xskin.codex-launcher"
 private let managedApp = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications/Codex (Xskin).app")
 private let stateFolder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/CodexDreamSkinStudio")
 
+private struct WatcherState: Decodable {
+  let codexPid: Int32
+  let injectorPid: Int32
+  let session: String?
+
+  var needsRepair: Bool {
+    session != "paused" && codexPid > 1 && injectorPid > 1 &&
+      kill(injectorPid, 0) != 0 && errno == ESRCH
+  }
+}
+
+private func observeWake(_ center: NotificationCenter, action: @escaping @Sendable () -> Void) -> NSObjectProtocol {
+  center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in action() }
+}
+
 private func tileURL(_ tile: [String: Any]) -> URL? {
   guard let data = tile["tile-data"] as? [String: Any], let file = data["file-data"] as? [String: Any],
     let value = file["_CFURLString"] as? String else { return nil }
@@ -152,7 +167,8 @@ private struct DirectLauncher {
       let workspace = NSWorkspace.shared
       let center = workspace.notificationCenter
       let report: @Sendable (String, NSRunningApplication) -> Void = { event, app in
-        guard app.bundleIdentifier == "com.openai.codex", app.bundleURL?.standardizedFileURL == official else { return }
+        guard app.bundleIdentifier == "com.openai.codex",
+          app.bundleURL?.standardizedFileURL == official || !FileManager.default.fileExists(atPath: official.path) else { return }
         FileHandle.standardOutput.write(Data("\(event) \(app.processIdentifier)\n".utf8))
       }
       let observers = [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification].map { name in
@@ -162,13 +178,40 @@ private struct DirectLauncher {
           report(event, app)
         }
       }
-      defer { observers.forEach(center.removeObserver) }
+      let wake = observeWake(center) {
+        for app in NSRunningApplication.runningApplications(withBundleIdentifier: "com.openai.codex") {
+          report("wake", app)
+        }
+      }
+      // Check only the saved PID here. Healthy sessions need no shell or network probes.
+      let timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { _ in
+        guard let data = try? Data(contentsOf: stateFolder.appendingPathComponent("state.json")),
+          let state = try? JSONDecoder().decode(WatcherState.self, from: data), state.needsRepair else { return }
+        for app in NSRunningApplication.runningApplications(withBundleIdentifier: "com.openai.codex") {
+          // An updater may preserve the connection flags but start a new process before its port is ready.
+          if app.processIdentifier == state.codexPid || (app.launchDate?.timeIntervalSinceNow ?? -.infinity) > -60 {
+            report("repair", app)
+          }
+        }
+      }
+      timer.tolerance = 2
+      defer { timer.invalidate(); center.removeObserver(wake); observers.forEach(center.removeObserver) }
       // Login can open Codex before notification registration completes.
       for app in workspace.runningApplications where app.isFinishedLaunching { report("launch", app) }
       RunLoop.main.run()
       return
     }
     if args == ["--self-check"] {
+      let center = NotificationCenter()
+      let signal = DispatchSemaphore(value: 0)
+      let wake = observeWake(center) { signal.signal() }
+      center.post(name: NSWorkspace.didWakeNotification, object: NSWorkspace.shared)
+      precondition(signal.wait(timeout: .now()) == .success)
+      center.removeObserver(wake)
+      precondition(!WatcherState(codexPid: 42, injectorPid: getpid(), session: nil).needsRepair)
+      precondition(!WatcherState(codexPid: 42, injectorPid: Int32.max, session: "paused").needsRepair)
+      precondition(WatcherState(codexPid: 42, injectorPid: Int32.max, session: nil).needsRepair)
+      print("PASS: workspace wake is delivered. A missing watcher is repairable unless paused.")
       let original: [String: Any] = ["GUID": 7, "tile-type": "file-tile", "tile-data": ["file-data": ["_CFURLString": "file:///Applications/ChatGPT.app/", "_CFURLStringType": 15], "book": Data([1, 2, 3]), "bundle-identifier": "com.openai.codex", "file-mod-date": 1, "parent-mod-date": 2, "keep": true]]
       assert(tileURL(original)?.path == "/Applications/ChatGPT.app")
       let changed = replacingURL(original, with: managedApp)

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { loadTheme } from "./injector.mjs";
+import { backgroundHealth, connectTarget, listAppTargets, loadTheme } from "./injector.mjs";
 import { copyVideo, MAX_VIDEO_BYTES } from "./video-file.mjs";
 import { readImageMetadata, MAX_IMAGE_DIMENSION, MAX_IMAGE_PIXELS } from "./image-metadata.mjs";
 
@@ -134,6 +134,21 @@ async function selectedMedia() {
   return { directory, config, public: { id: saved.id, name: saved.name, kind: saved.kind, path: preview, bytes: stat.size } };
 }
 
+async function rendererStatus(port, config) {
+  // Only the verified endpoint is queried. A live watcher can outlast every window.
+  const targets = await listAppTargets(port);
+  const results = await Promise.all(targets.map(async target => {
+    const session = await connectTarget(target, port);
+    try { return await backgroundHealth(session); }
+    finally { session.close(); }
+  }));
+  const windows = results.filter(item => item && item.surface !== "dot");
+  if (!windows.length) return "waitingWindow";
+  const healthy = windows.every(item => item.installed && item.themeId === (config.id || "custom") &&
+    (!config.video || (item.videoPresent && (item.video?.ready || item.video?.suspended))));
+  return healthy ? "applied" : "backgroundMissing";
+}
+
 async function status() {
   const [version, config, selected, runtime, startup] = await Promise.all([
     fs.readFile(path.join(scripts, "..", "VERSION"), "utf8"),
@@ -142,15 +157,23 @@ async function status() {
     run("/bin/bash", [path.join(scripts, "status-dream-skin-macos.sh"), "--json", "--deep"], { timeout: 5000 }),
     run("/bin/bash", [path.join(scripts, "autostart-dream-skin-macos.sh"), "status"], { timeout: 5000 }),
   ]);
-  const { session, codexRunning, cdpOk } = JSON.parse(runtime.stdout);
+  const { session, codexRunning, cdpOk, port } = JSON.parse(runtime.stdout);
+  let connection;
+  if (session === "paused") connection = "backgroundPaused";
+  else if (!codexRunning) connection = "waitingApp";
+  else if (session === "reconnecting") connection = "reconnecting";
+  else if (!cdpOk) connection = "resume_unavailable";
+  else if (session !== "active") connection = "watcherMissing";
+  else connection = await rendererStatus(port, config).catch(() => "probeUnavailable");
   const file = config.video ?? config.image;
   if (!validName(file)) throw fail("invalid_background");
   const activePath = path.join(themeRoot, file);
   const stat = await regularFile(activePath);
   return {
     version: version.trim(),
-    active: { name: config.name, kind: config.video ? "video" : "image", path: activePath, bytes: stat.size, applied: session === "active" && cdpOk },
-    needsQuit: codexRunning && !cdpOk,
+    active: { name: config.name, kind: config.video ? "video" : "image", path: activePath, bytes: stat.size, applied: connection === "applied" },
+    connection,
+    needsQuit: connection === "resume_unavailable",
     selection: selected?.public ?? null,
     maskOpacity: config.maskOpacity ?? DEFAULT_MASK_OPACITY,
     autostart: /^enabled=true$/m.test(startup.stdout),

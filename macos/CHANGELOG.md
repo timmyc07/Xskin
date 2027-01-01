@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.9.18 — Unreleased
+
+- Restore the saved wallpaper in new windows and after delayed renderer replacement. Repair missing styles, lost video elements, unexpected pauses and stalled playback while preserving intentional suspension.
+- Recheck on macOS wake. When automatic backgrounds are enabled, the login helper restarts a missing watcher on the verified connection without reopening the app.
+- Rediscover the official executable and verify the signed runtime after updates. Keep the watcher available when a fresh automatic launch has no window yet.
+- Show the actual window and playback state in Xskin. Refocusing the panel checks the connection without locking the controls or overwriting mask edits.
+- Reduce discovery requests when all windows are closed. Check again promptly on wake.
 
 - Click the refresh button beside Preview or press ⌘R to check the connection and reload saved settings. Refresh reuses an unchanged preview and stays disabled during mask edits.
 - Compare runtime files in one signed Node process when opening the panel. Matching builds and newer installed engines skip installation.

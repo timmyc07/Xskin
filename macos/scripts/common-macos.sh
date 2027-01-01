@@ -28,7 +28,7 @@ INJECTOR_JOB_LABEL="com.openai.codex-dream-skin-studio.injector"
 AUTOSTART_JOB_LABEL="com.openai.codex-dream-skin-studio.autostart"
 AUTOSTART_AGENT_PATH="$HOME/Library/LaunchAgents/$AUTOSTART_JOB_LABEL.plist"
 EXPECTED_CODEX_TEAM_ID="${CODEX_EXPECTED_TEAM_ID:-2DC432GLL2}"
-SKIN_VERSION="1.9.17"
+SKIN_VERSION="1.9.18"
 
 fail() {
   local message="$1"
@@ -102,6 +102,7 @@ discover_codex_app() {
   local identifier=""
   local executable_name=""
   local configured="${CODEX_APP_BUNDLE:-}"
+  CODEX_BUNDLE=""
 
   for candidate in "$configured" \
     "/Applications/ChatGPT.app" "$HOME/Applications/ChatGPT.app" \
@@ -320,6 +321,13 @@ cdp_http_ready() {
   local port="$1"
   /usr/bin/curl --noproxy '*' --silent --fail --max-time 1 \
     "http://127.0.0.1:${port}/json/version" >/dev/null 2>&1
+}
+
+managed_launch_matches() {
+  local pid="$1" port="$2" command_line
+  [[ "$pid" =~ ^[0-9]+$ ]] && [ "$(codex_main_pids)" = "$pid" ] || return 1
+  command_line="$(/bin/ps -p "$pid" -o command= 2>/dev/null)" || return 1
+  [[ " $command_line " == *" --remote-debugging-address=127.0.0.1 "* && " $command_line " == *" --remote-debugging-port=$port "* ]]
 }
 
 verified_cdp_endpoint() {

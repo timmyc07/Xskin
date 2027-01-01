@@ -8,7 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { earlyPayloadFor, isValidCdpTarget, nextDiscoveryDelayMs, discoveryLogIntervalMs } from "../scripts/injector.mjs";
+import { backgroundHealth, earlyPayloadFor, isValidCdpTarget, nextDiscoveryDelayMs, discoveryLogIntervalMs } from "../scripts/injector.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const injectorPath = path.resolve(here, "../scripts/injector.mjs");
@@ -134,6 +134,97 @@ console.log("PASS: early injection is shell-guarded, generation-safe, and remove
 
 const watchSource = source.slice(source.indexOf("async function runWatch"), source.indexOf('\nif (path.resolve(process.argv[1]'));
 const listSource = source.slice(source.indexOf("async function listAppTargets"), source.indexOf("async function probeSession"));
+
+{
+  const events = new EventEmitter();
+  const { context, markers } = createFixture();
+  markers.shell = markers.sidebar = true;
+  const calls = [];
+  const video = { paused: false, currentTime: 1, suspended: false };
+  const state = {
+    surface: "codex", themeId: "saved", videoKey: "media", videoStatus: () => ({ ...video }),
+    ensure() { calls.push("ensure"); stylePresent = true; },
+    resumeVideo() { calls.push("resume"); video.paused = false; },
+  };
+  const style = { firstChild: {}, dataset: { dreamSkinStyleRevision: "css" } };
+  let stylePresent = false, videoPresent = true;
+  context.document.documentElement = { classList: { contains: () => true }, hasAttribute: () => true };
+  context.document.getElementById = id => id === "codex-dream-skin-style" ? (stylePresent && style || null) : videoPresent;
+  context.window.__CODEX_DREAM_SKIN_STATE__ = state;
+  let now = 1000, reload, wake, windows = false, unblock;
+  const session = {
+    async send() { return { identifier: "early" }; },
+    async evaluate(expression) { return expression.includes("const surface =") ? vm.runInNewContext(expression, context) : false; },
+    on(method, listener) { if (method === "Page.loadEventFired") reload = listener; },
+    close() {},
+  };
+  assert.equal((await backgroundHealth(session)).installed, false);
+  assert.deepEqual(calls, [], "Reading panel status must not repair a missing style.");
+  const fixture = {
+    process: events, AbortController, Date: { now: () => now }, backgroundHealth,
+    TokenUsageReader: class {}, watchUsageOverlay() { return { close() {} }; },
+    console: { log() {}, error(message) { throw new Error(message); } },
+    async loadPayload() { return { theme: { id: "saved", videoKey: "media" }, styleRevision: "css", videoSource: {} }; },
+    watchPayloadSources(_dir, _refresh, onWake) { wake = onWake; return () => {}; },
+    async listAppTargets() { return windows ? [mainTarget] : []; },
+    async connectTarget() { return session; },
+    async probeSession() { return { codex: true }; },
+    earlyPayloadFor() { return ""; },
+    async applyToSession() { calls.push("apply"); context.window.__CODEX_DREAM_SKIN_STATE__ = state; },
+    async attachVideoToSession() { calls.push("attach"); videoPresent = true; },
+    delay(ms, _value, { signal }) {
+      return new Promise(resolve => {
+        unblock = () => { now += ms; resolve(); return ms; };
+        signal.addEventListener("abort", resolve, { once: true });
+      });
+    },
+  };
+  const running = vm.runInNewContext(`(${watchSource})({ port: 19341 })`, fixture);
+  const tick = async (elapsed = 4000) => {
+    now += elapsed;
+    const wait = unblock();
+    await new Promise(setImmediate);
+    return wait;
+  };
+  await new Promise(setImmediate);
+  assert.deepEqual([await tick(), await tick(), await tick(), await tick()], [100, 200, 400, 800],
+    "Poll promptly at launch and back off when all windows are closed.");
+  windows = true;
+  await tick();
+  video.paused = true;
+  wake();
+  await new Promise(setImmediate);
+  assert.deepEqual(calls, ["apply", "ensure", "resume"], "Wake interrupts discovery and repairs only damaged parts.");
+  reload();
+  videoPresent = false;
+  await tick(0);
+  assert.deepEqual(calls, ["apply", "ensure", "resume", "attach"]);
+  delete context.window.__CODEX_DREAM_SKIN_STATE__;
+  markers.shell = false;
+  await tick(12000);
+  assert.equal(calls.length, 4, "An unrecognized surface must not receive saved media.");
+  markers.shell = true;
+  await tick();
+  assert.equal(calls.at(-1), "apply", "Recover a replaced document even after the old reload deadline.");
+  video.suspended = video.paused = true;
+  await tick();
+  assert.equal(calls.length, 5, "Intentional playback suspension must not trigger recovery.");
+  video.suspended = video.paused = false;
+  await tick();
+  video.currentTime++;
+  await tick();
+  assert.equal(calls.length, 5, "Progressing video stays attached.");
+  await tick();
+  assert.equal(calls.at(-1), "attach", "Reattach when both playhead and frame count stop.");
+  context.window.__CODEX_DREAM_SKIN_DISABLED__ = true;
+  stylePresent = false;
+  wake();
+  await new Promise(setImmediate);
+  assert.equal(calls.length, 6, "An explicit pause wins over wake.");
+  events.emit("SIGTERM");
+  await running;
+}
+console.log("PASS: wake, delayed document replacement and lost or stalled media recover without disturbing a suspended or healthy video.");
 
 async function shutdownFixture(mode) {
   const events = new EventEmitter();

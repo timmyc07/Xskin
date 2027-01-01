@@ -23,11 +23,12 @@ private struct StudioMedia: Decodable, Equatable {
   let applied: Bool?
 }
 
-private struct StudioSnapshot: Decodable {
+private struct StudioSnapshot: Decodable, Equatable {
   let version: String
   let active: StudioMedia?
   let selection: StudioMedia?
   let needsQuit: Bool
+  let connection: String?
   let autostart: Bool
   let autostartLoaded: Bool
   let maskOpacity: Double
@@ -111,6 +112,7 @@ private final class StudioModel: ObservableObject {
   private var playerObservation: NSKeyValueObservation?
   private var loopObserver: NSObjectProtocol?
   private var windowVisible = true
+  private var checkingConnection = false
   private var importFailed = false
   private var maskTask: Task<Void, Never>?
   private var editingMask = false
@@ -140,6 +142,7 @@ private final class StudioModel: ObservableObject {
     if let notice { return text(notice) }
     if snapshot?.selection != nil { return text(.statusReady) }
     if snapshot?.active?.applied == true { return text(.statusApplied) }
+    if let code = snapshot?.connection, let key = XskinText(rawValue: code) { return text(key) }
     return text(snapshot?.active == nil ? .statusChoose : .statusSaved)
   }
   var resolution: String {
@@ -161,6 +164,22 @@ private final class StudioModel: ObservableObject {
     guard canRefresh else { return }
     operation = .loading
     Task { await perform("status", operation: .loading) }
+  }
+
+  func refreshOnActivation() async {
+    guard let previous = snapshot, canRefresh, error == nil, !checkingConnection else { return }
+    checkingConnection = true
+    defer { checkingConnection = false }
+    do {
+      let current = try await StudioCommand.run("status")
+      guard canRefresh, error == nil, snapshot == previous, current != previous else { return }
+      snapshot = current
+      maskOpacity = current.maskOpacity
+      notice = nil
+      preparePreview()
+    } catch {
+      if canRefresh && snapshot == previous && self.error == nil { self.error = .probeUnavailable }
+    }
   }
 
   func chooseFile() {
@@ -433,6 +452,9 @@ private struct StudioView: View {
     .environment(\.locale, model.language.locale)
     .background(WindowObserver(model: model))
     .onAppear { if model.snapshot == nil { model.refresh() } }
+    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+      Task { await model.refreshOnActivation() }
+    }
     .onDrop(of: [UTType.fileURL], isTargeted: $dropTargeted) { model.acceptDrop($0) }
     .overlay {
       if dropTargeted && !model.busy {

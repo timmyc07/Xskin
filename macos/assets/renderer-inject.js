@@ -318,6 +318,11 @@
         };
       },
       syncPlayback,
+      resume() {
+        if (suspended() || failed || disposed) return;
+        if (video.paused) syncPlayback();
+        else revealFrame();
+      },
       syncLayout: syncDotLayout,
       dispose: () => {
         disposed = true;
@@ -817,7 +822,7 @@
       style.textContent = cssText;
       style.dataset.dreamSkinVersion = VERSION;
       (document.head || root).appendChild(style);
-    } else if (style.dataset.dreamSkinStyleRevision !== STYLE_REVISION) {
+    } else if (!style.firstChild || style.dataset.dreamSkinStyleRevision !== STYLE_REVISION) {
       style.textContent = cssText;
     }
     style.dataset.dreamSkinVersion = VERSION;
@@ -1056,6 +1061,7 @@
     videoStatus: THEME.video ? () => videoController?.status() ?? {
       ready: false, suspended: false, failed: false, paused: true, currentTime: 0, quality: null,
     } : undefined,
+    resumeVideo: () => videoController?.resume(),
     disposeVideo: () => videoController?.dispose(),
     disposeHost,
     setVideo(file) {

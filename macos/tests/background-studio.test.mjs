@@ -62,9 +62,25 @@ try {
   await fs.cp(path.join(root, "scripts"), path.join(engine, "scripts"), { recursive: true });
   const version = await fs.readFile(path.join(root, "VERSION"), "utf8");
   await fs.writeFile(path.join(engine, "VERSION"), version);
+  // Keep renderer probes inside the fixture even while a real desktop session is open.
+  await fs.rename(path.join(engine, "scripts/injector.mjs"), path.join(engine, "scripts/engine.mjs"));
+  await fs.writeFile(path.join(engine, "scripts/injector.mjs"), `
+export { loadTheme } from "./engine.mjs";
+import fs from "node:fs";
+const has = name => fs.existsSync(process.env.HOME + "/" + name);
+export async function listAppTargets() { return has("no-window") ? [] : [{}]; }
+export async function connectTarget() { return { close() {} }; }
+export async function backgroundHealth() {
+  const config = JSON.parse(fs.readFileSync(process.env.HOME + "/Library/Application Support/CodexDreamSkinStudio/theme/theme.json"));
+  return { surface: "codex", installed: !has("no-style"), themeId: config.id,
+    videoPresent: true, video: { ready: true } };
+}
+`);
   // Replace every runtime mutation before starting the native CLI.
   await fs.writeFile(path.join(engine, "scripts/status-dream-skin-macos.sh"), `#!/bin/bash
-if [ -f "$HOME/disconnected" ] || [ "$2" != --deep ]; then
+if [ -f "$HOME/reconnecting" ]; then
+  echo '{"session":"reconnecting","codexRunning":true,"cdpOk":false}'
+elif [ -f "$HOME/disconnected" ] || [ "$2" != --deep ]; then
   echo '{"session":"active","codexRunning":true,"cdpOk":false}'
 else
   echo '{"session":"active","codexRunning":true,"cdpOk":true}'
@@ -118,6 +134,14 @@ esac
   assert.equal(initialStatus.version, version.trim());
   assert.equal(initialStatus.active.path, path.join(theme, initial.image));
   assert.equal(initialStatus.active.applied, true);
+  for (const [file, expected] of [["no-window", "waitingWindow"], ["no-style", "backgroundMissing"], ["reconnecting", "reconnecting"]]) {
+    await fs.writeFile(path.join(home, file), "");
+    const missing = await success("status");
+    assert.equal(missing.active.applied, false);
+    assert.equal(missing.needsQuit, false);
+    assert.equal(missing.connection, expected);
+    await fs.unlink(path.join(home, file));
+  }
   assert.equal(initialStatus.selection, null);
   assert.equal(initialStatus.autostart, false);
   assert.equal(initialStatus.autostartLoaded, false);

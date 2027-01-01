@@ -18,7 +18,7 @@ cd "$(dirname "$0")"
 [ "$1" = status ]
 printf 'status\n' >>events
 if [ -e connected ]; then applied=true; quit=false; else applied=false; quit=true; fi
-printf '{"version":"1.9.17","needsQuit":%s,"autostart":true,"autostartLoaded":true,"maskOpacity":0.7,"active":{"name":"測試","kind":"image","path":"%s","bytes":30,"applied":%s}}\n' "$quit" "$PWD/image.jpg" "$applied"
+printf '{"version":"1.9.18","needsQuit":%s,"autostart":true,"autostartLoaded":true,"maskOpacity":0.7,"active":{"name":"測試","kind":"image","path":"%s","bytes":30,"applied":%s}}\n' "$quit" "$PWD/image.jpg" "$applied"
 STUB
 cp "$ROOT/presets/preset-forest-mist/background.jpg" "$TEMPORARY/runtime/scripts/image.jpg"
 sed '/^@main$/,$d' "$ROOT/native/Xskin.swift" > "$TEMPORARY/Runner.swift"
@@ -47,6 +47,14 @@ struct Runner {
     model.refresh()
     let calls = try String(contentsOf: fixture.appendingPathComponent("events"), encoding: .utf8)
     precondition(calls == "status\nstatus\n" && model.maskOpacity == 0.31 && !model.busy)
+    model.setMaskOpacity(0.7)
+    model.setMaskEditing(false)
+    try FileManager.default.removeItem(at: fixture.appendingPathComponent("connected"))
+    async let checking: Void = model.refreshOnActivation()
+    try await Task.sleep(nanoseconds: 1_000_000)
+    precondition(!model.busy)
+    await checking
+    precondition(model.snapshot?.needsQuit == true && model.previewImage === image)
     print("PASS: reload updates connection once, keeps the decoded image and preserves unsaved mask edits.")
   }
 }
@@ -162,6 +170,13 @@ for attempt in 1 2 3; do
   bash "$TEMPORARY/scripts/start-dream-skin-macos.sh" --restart-new-launch 321 FixtureStart
   [ "$(cat "$TEMPORARY/scripts/events")" = $'quit-new:321\nlaunch\ninject' ]
 done
+# An updater may reopen the app before it has a window. Keep discovery alive.
+touch "$TEMPORARY/scripts/no-cdp" "$TEMPORARY/scripts/fail-verify"
+rm -f "$TEMPORARY/scripts/events" "$TEMPORARY/scripts/state/state.json"
+if bash "$TEMPORARY/scripts/start-dream-skin-macos.sh" --restart-new-launch 321 FixtureStart >/dev/null 2>&1; then exit 1; fi
+[ -f "$TEMPORARY/scripts/state/state.json" ]
+[ "$(cat "$TEMPORARY/scripts/events")" = $'quit-new:321\nlaunch\ninject' ]
+rm "$TEMPORARY/scripts/fail-verify"
 for guard in paused stale-launch bad-payload decline-quit; do
   rm -f "$TEMPORARY/scripts/events" "$TEMPORARY/scripts/state/state.json"
   [ "$guard" != paused ] || printf '{}' > "$TEMPORARY/scripts/state/state.json"

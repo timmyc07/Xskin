@@ -108,9 +108,13 @@ if [ "$DEEP" = "true" ] && [ "$CODEX_RUNNING" = "true" ] && [[ "$PORT" =~ ^[0-9]
   if (
     . "$(cd "$(dirname "$0")" && pwd -P)/common-macos.sh"
     discover_codex_app
-    verified_cdp_endpoint "$PORT"
+    if verified_cdp_endpoint "$PORT"; then exit 0; fi
+    managed_launch_matches "$(read_json_field "$STATE_PATH" codexPid)" "$PORT" && exit 75
+    exit 1
   ); then
     CDP_OK="true"
+  elif [ "$?" -eq 75 ] && [ "$SESSION" != paused ]; then
+    SESSION="reconnecting"
   fi
 fi
 
@@ -118,7 +122,7 @@ label="Skin"
 case "$SESSION" in
   active) label="Skin ON" ;;
   paused) label="Skin 暂停" ;;
-  stale|unknown) label="Skin ?" ;;
+  stale|unknown|reconnecting) label="Skin ?" ;;
   *) label="Skin 关" ;;
 esac
 

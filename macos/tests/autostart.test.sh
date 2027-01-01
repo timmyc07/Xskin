@@ -128,7 +128,7 @@ process_started_at() { printf '%s' "$CURRENT_START"; }
 new_codex_launch_matches() { [ "$1" = "$CURRENT_PID" ] && [ "$2" = "$CURRENT_START" ] && [ ! -f "$TEMPORARY/stale" ]; }
 codex_main_pids() { printf '%s' "$CURRENT_PID"; }
 function /bin/ps() { if [ -f "$TEMPORARY/debug" ]; then printf 'fixture --remote-debugging-port=9341\n'; else printf 'fixture\n'; fi; }
-state_field() { case "$1" in session) cat "$STATE_PATH" ;; codexPid) printf 999 ;; esac; }
+service_field() { case "$1" in session) cat "$STATE_PATH" ;; codexPid) printf 999 ;; esac; }
 stop_recorded_injector() { printf 'stop-injector\n' >> "$TEMPORARY/events"; }
 apply_new_launch() {
   printf 'handoff:%s\n' "$1" >> "$TEMPORARY/events"
@@ -201,3 +201,63 @@ CURRENT_START=NextBoot
 if (XSKIN_AUTOSTART_EXISTING_PROCESS="$existing_process" watch_normal_launches) 2>/dev/null; then exit 1; fi
 [ "$(tail -n 2 "$TEMPORARY/events")" = $'stop-injector\nhandoff:101' ]
 printf 'PASS: native launch service catches fresh launches at login, preserves preferences, rejects foreign agents, skips existing/paused/debug/stale sessions, and hands off each launch at most once.\n'
+
+# A wake or an update with managed launch flags may only reconnect to a verified live app.
+(
+  . "$ROOT/scripts/autostart-dream-skin-macos.sh"
+  STATE_ROOT="$TEMPORARY/復原"
+  STATE_PATH="$STATE_ROOT/state.json"
+  THEME_DIR="$STATE_ROOT/theme"
+  AUTOSTART_AGENT_PATH="$STATE_ROOT/agent.plist"
+  AUTOSTART_PREVIOUS_PID=""
+  mkdir -p "$THEME_DIR"
+  touch "$STATE_ROOT/shortcut-enabled" "$AUTOSTART_AGENT_PATH"
+  check_autostart_agent() { :; }
+  CODEX_APP_BUNDLE="$TEMPORARY/新版 ChatGPT.app"
+  mkdir -p "$CODEX_APP_BUNDLE/Contents/MacOS"
+  printf '{"CFBundleIdentifier":"com.openai.codex","CFBundleExecutable":"ChatGPT","CFBundleShortVersionString":"27.0"}' > "$CODEX_APP_BUNDLE/Contents/Info.plist"
+  touch "$CODEX_APP_BUNDLE/Contents/MacOS/ChatGPT"
+  chmod +x "$CODEX_APP_BUNDLE/Contents/MacOS/ChatGPT"
+  CODEX_BUNDLE=/old/Codex.app
+  CODEX_EXE=/old/Codex.app/Contents/MacOS/Codex
+  function /bin/ps() { printf 'ChatGPT %s\n' "$flags"; }
+  codex_main_pids() { printf 202; }
+  process_started_at() { printf NewStart; }
+  require_macos_runtime() {
+    [ "$CODEX_BUNDLE" = "$CODEX_APP_BUNDLE" ] && [ "$CODEX_VERSION" = 27.0 ] || exit 1
+    NODE=/usr/bin/true
+  }
+  verified_cdp_endpoint() { [ "$1" = 9341 ] && [ "$online" = yes ]; }
+  current_injector_is_running() { [ "$alive" = yes ]; }
+  launch_injector_daemon() { echo started >> "$STATE_ROOT/events"; printf 303; }
+  stop_recorded_injector() { echo stopped >> "$STATE_ROOT/events"; }
+  write_state() {
+    [ "$*" = '9341 303 NewStart 202' ] || exit 1
+    printf '{"port":9341,"codexPid":202,"injectorPid":303}' > "$STATE_PATH"
+    alive=yes
+  }
+  with_launch_locks() { [ "$2" = reconnect ] || exit 1; recover_connection "$3"; }
+  flags="--remote-debugging-address=127.0.0.1 --remote-debugging-port=9341"
+  online=yes
+  alive=no
+  printf '{"port":9341,"codexPid":201,"session":"paused"}' > "$STATE_PATH"
+  autostart_step wake 202
+  printf '{"port":9341,"codexPid":201,"injectorPid":302}' > "$STATE_PATH"
+  autostart_step repair 404
+  flags="$flags"0 autostart_step wake 202
+  online=no autostart_step wake 202 2>/dev/null
+  [ ! -e "$STATE_ROOT/events" ]
+  autostart_step launch 202
+  [ "$(cat "$STATE_ROOT/events")" = $'stopped\nstarted' ]
+  autostart_step wake 202
+  [ -f "$THEME_DIR/.xskin-wake" ]
+  [ "$(wc -l < "$STATE_ROOT/events")" -eq 2 ]
+  alive=no
+  autostart_step repair 202
+  [ "$(wc -l < "$STATE_ROOT/events")" -eq 4 ]
+  rm "$STATE_ROOT/shortcut-enabled"
+  alive=no
+  autostart_step repair 202
+  [ "$(wc -l < "$STATE_ROOT/events")" -eq 4 ]
+  printf 'PASS: signed-runtime boundary, updater process change, wake, dead watcher, repeated events and disabled recovery.\n'
+)

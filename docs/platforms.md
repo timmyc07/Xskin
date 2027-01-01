@@ -1,5 +1,15 @@
 # 平台对照
 
+## macOS background recovery (1.9.18)
+
+Enable automatic backgrounds once and apply the image or video. The panel can stay closed. A fresh ordinary launch may reopen once to establish the connection. A signed update that keeps the saved loopback address and port can reconnect in place. Xskin rediscovers the current executable and verifies the app and runtime signatures before starting a new watcher. It leaves an already open ordinary session alone.
+
+While connected, Xskin watches for new windows. It checks each recognized surface approximately every four seconds and schedules a fresh check on reload or [macOS wake](https://developer.apple.com/documentation/appkit/nsworkspace/didwakenotification). Hidden windows and reduced motion keep their intended playback behavior. The login helper checks for a missing watcher every 15 seconds with two seconds of timer tolerance. Pause blocks recovery. Turning automatic backgrounds off leaves the current session intact and disables the login helper.
+
+Open Xskin or press ⌘R to check the window. The panel distinguishes a waiting connection, a missing watcher, a window without the expected background and a verified background. If an ordinary session needs to quit, save your work and exit with ⌘Q. No quit is requested during wake or window repair.
+
+On macOS 27.2.1 with desktop build 26.1218.102019, a second real window and its reloaded document both played the saved 1080p video. Tests removed the video and style separately, posted a synthetic workspace wake notification after pausing the video, and stopped the watcher while keeping the desktop app open. Each case recovered. The update test used a replacement bundle fixture, changed executable path and process ID, and simulated endpoint availability. Actual OS sleep and an official binary upgrade were outside this run. An update changing the desktop markup, signature or connection mechanism can require new support.
+
 ## Opening Codex with a saved background
 
 | Entry | Cold launch with automatic backgrounds enabled |

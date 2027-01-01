@@ -82,7 +82,7 @@ enable_autostart() {
   printf 'Opening official Codex applies the saved background with one graceful reopen. Xskin can stay closed.\n'
 }
 
-apply_new_launch() {
+with_launch_locks() {
   /bin/mkdir -p "$STATE_ROOT/studio"
   local lock
   for lock in "$STATE_ROOT/direct-launch.lock" "$STATE_ROOT/studio/operation.lock"; do
@@ -90,29 +90,78 @@ apply_new_launch() {
   done
   /usr/bin/lockf -ks -t 0 "$STATE_ROOT/studio/operation.lock" \
     /usr/bin/lockf -ks -t 0 "$STATE_ROOT/direct-launch.lock" \
-    "$SCRIPT_DIR/start-dream-skin-macos.sh" --restart-new-launch "$1" "$2"
+    "$@"
+}
+
+apply_new_launch() {
+  with_launch_locks "$SCRIPT_DIR/start-dream-skin-macos.sh" --restart-new-launch "$1" "$2"
+}
+
+# The official updater can replace the bundled Node while the observer stays alive.
+service_field() {
+  /usr/bin/plutil -extract "$1" raw -o - "$STATE_PATH" 2>/dev/null
+}
+
+recover_connection() {
+  local pid="$1" port watcher started
+  check_autostart_agent
+  [ -f "$AUTOSTART_AGENT_PATH" ] && [ -f "$STATE_ROOT/shortcut-enabled" ] && [ -f "$STATE_PATH" ] || return 0
+  [ "$(service_field session || true)" != paused ] || return 0
+  port="$(service_field port)" || fail "Missing saved connection port."
+  [[ "$port" =~ ^[0-9]{1,5}$ ]] && [ "$port" -ge 1024 ] && [ "$port" -le 65535 ] || fail "Invalid saved connection port."
+  discover_codex_app
+  managed_launch_matches "$pid" "$port" || return 0
+  require_macos_runtime
+  verified_cdp_endpoint "$port" && [ "$(codex_main_pids)" = "$pid" ] || return 1
+  if [ "$(service_field codexPid)" = "$pid" ] && current_injector_is_running "$port"; then
+    /usr/bin/touch "$THEME_DIR/.xskin-wake"
+    return
+  fi
+  # A window may not exist yet. Leave discovery to the watcher instead of launching the app.
+  "$NODE" "$INJECTOR" --check-payload --theme-dir "$THEME_DIR" >/dev/null
+  stop_recorded_injector || return 1
+  watcher="$(launch_injector_daemon "$port")"
+  started="$(process_started_at "$watcher")"
+  [ -n "$started" ] || fail "The recovery watcher exited at startup."
+  write_state "$port" "$watcher" "$started" "$pid"
+  printf 'Background watcher restored for the running app.\n'
+}
+
+request_recovery() {
+  [ -f "$STATE_PATH" ] && [ -f "$STATE_ROOT/shortcut-enabled" ] || return 0
+  with_launch_locks "$SCRIPT_DIR/autostart-dream-skin-macos.sh" reconnect "$1" ||
+    printf 'Background recovery deferred. The running app was left open.\n' >&2
 }
 
 autostart_step() {
   local event="$1" pid="$2" command_line started_at
   case "$pid" in ''|*[!0-9]*) return 0 ;; esac
+  case "$event" in
+    wake|repair) request_recovery "$pid"; return 0 ;;
+  esac
   if [ "$event" = terminate ]; then
-    if [ -f "$STATE_PATH" ] && [ "$(state_field codexPid)" = "$pid" ]; then
-      stop_recorded_injector || printf 'Automatic apply could not stop the recorded injector.\n' >&2
+    if [ -f "$STATE_PATH" ] && [ "$(service_field codexPid)" = "$pid" ]; then
+      (discover_codex_app; require_macos_runtime; stop_recorded_injector) || printf 'Automatic apply could not stop the recorded injector.\n' >&2
     fi
     return 0
   fi
   [ "$event" = launch ] && [ "$pid" != "$AUTOSTART_PREVIOUS_PID" ] || return 0
+  command_line="$(/bin/ps -p "$pid" -o command= 2>/dev/null)" || return 0
+  case "$command_line" in
+    *--remote-debugging-port=*)
+      if [[ " $command_line " == *" --remote-debugging-address=127.0.0.1 "* ]] && [ -f "$STATE_PATH" ] &&
+        [ "$(service_field codexPid)" != "$pid" ]; then request_recovery "$pid"; fi
+      return 0 ;;
+  esac
+  discover_codex_app
   started_at="$(process_started_at "$pid")" || return 0
   new_codex_launch_matches "$pid" "$started_at" || return 0
   AUTOSTART_PREVIOUS_PID="$pid"
   [ "$pid $started_at" != "${XSKIN_AUTOSTART_EXISTING_PROCESS:-}" ] || return 0
   [ -f "$STATE_ROOT/shortcut-enabled" ] || return 0
-  [ ! -f "$STATE_PATH" ] || [ "$(state_field session)" != paused ] || return 0
-  command_line="$(/bin/ps -p "$pid" -o command= 2>/dev/null)" || return 0
-  case "$command_line" in *--remote-debugging-port=*) return 0 ;; esac
+  [ ! -f "$STATE_PATH" ] || [ "$(service_field session || true)" != paused ] || return 0
   if ! apply_new_launch "$pid" "$started_at"; then
-    printf 'Automatic apply failed; this launch will not be retried.\n' >&2
+    printf 'Automatic apply could not verify this launch. It will not reopen the app again.\n' >&2
   fi
 }
 
@@ -131,6 +180,10 @@ watch_normal_launches() {
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  if [ "$#" -eq 2 ] && [ "$1" = reconnect ]; then
+    recover_connection "$2"
+    exit 0
+  fi
   [ "$#" -eq 1 ] || fail "Use autostart enable, disable, or status."
   case "$1" in
     enable) enable_autostart ;;

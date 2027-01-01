@@ -157,6 +157,9 @@ if [ "$verify_code" -ne 0 ]; then
   fi
 fi
 if [ "$verify_code" -ne 0 ]; then
+  if [ "$AUTOMATIC_HANDOFF" = true ] && verified_cdp_endpoint "$PORT" && current_injector_is_running "$PORT"; then
+    fail "No verified window yet. The automatic watcher will keep waiting for the next window."
+  fi
   if [ "$HOT_REUSED_WATCHER" = "true" ]; then
     fail "Injection verification failed. The existing watcher was kept for transaction recovery. See $INJECTOR_ERROR_LOG"
   fi
