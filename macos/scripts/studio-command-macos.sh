@@ -8,31 +8,33 @@ discover_codex_app
 require_macos_runtime
 ensure_state_root
 runtime_matches() {
-  local file relative
   [ -s "$INSTALL_ROOT/scripts/background-studio.mjs" ] || return 1
-  if [ -f "$INSTALL_ROOT/VERSION" ] && [ -f "$PROJECT_ROOT/VERSION" ] &&
-    ! /usr/bin/cmp -s "$INSTALL_ROOT/VERSION" "$PROJECT_ROOT/VERSION" &&
-    "$NODE" -e '
-      const fs = require("node:fs");
-      const versions = process.argv.slice(1).map(file => fs.readFileSync(file, "utf8").trim());
-      if (!versions.every(version => /^\d+\.\d+\.\d+$/.test(version))) process.exit(1);
-      const [installed, source] = versions.map(version => version.split(".").map(BigInt));
-      const difference = installed.findIndex((part, i) => part !== source[i]);
-      process.exit(difference >= 0 && installed[difference] > source[difference] ? 0 : 1);
-    ' "$INSTALL_ROOT/VERSION" "$PROJECT_ROOT/VERSION"; then
-    return 0
-  fi
-  # Compare executable payloads so rebuilt versions update without reading theme media.
-  for file in "$PROJECT_ROOT/VERSION" "$PROJECT_ROOT"/scripts/* "$PROJECT_ROOT"/assets/*.css "$PROJECT_ROOT"/assets/*.js "$PROJECT_ROOT"/bin/*; do
-    [ -f "$file" ] || continue
-    relative="${file#"$PROJECT_ROOT/"}"
-    /usr/bin/cmp -s "$file" "$INSTALL_ROOT/$relative" || return 1
-  done
-  for file in "$INSTALL_ROOT"/scripts/* "$INSTALL_ROOT"/assets/*.css "$INSTALL_ROOT"/assets/*.js "$INSTALL_ROOT"/bin/*; do
-    [ -f "$file" ] || continue
-    relative="${file#"$INSTALL_ROOT/"}"
-    [ -f "$PROJECT_ROOT/$relative" ] || return 1
-  done
+  # Use one Node process for version and byte comparisons of the runtime payloads.
+  "$NODE" -e '
+    const fs = require("node:fs");
+    const [installed, source, ...files] = process.argv.slice(1);
+    const isFile = file => fs.statSync(file, { throwIfNoEntry: false })?.isFile();
+    const versionFiles = [installed + "/VERSION", source + "/VERSION"];
+    if (versionFiles.every(isFile)) {
+      const versions = versionFiles.map(file => fs.readFileSync(file, "utf8").trim());
+      if (versions.every(version => /^\d+\.\d+\.\d+$/.test(version))) {
+        const [current, candidate] = versions.map(version => version.split(".").map(BigInt));
+        const difference = current.findIndex((part, i) => part !== candidate[i]);
+        if (difference >= 0 && current[difference] > candidate[difference]) process.exit(0);
+      }
+    }
+    const separator = files.indexOf("--");
+    const relativeFiles = (root, paths) => new Set(paths.filter(isFile).map(file => file.slice(root.length + 1)));
+    const sourceFiles = relativeFiles(source, files.slice(0, separator));
+    const installedFiles = relativeFiles(installed, files.slice(separator + 1));
+    if (installedFiles.size !== sourceFiles.size) process.exit(1);
+    for (const file of sourceFiles) {
+      if (!installedFiles.has(file)) process.exit(1);
+      if (!fs.readFileSync(source + "/" + file).equals(fs.readFileSync(installed + "/" + file))) process.exit(1);
+    }
+  ' "$INSTALL_ROOT" "$PROJECT_ROOT" \
+    "$PROJECT_ROOT/VERSION" "$PROJECT_ROOT"/scripts/* "$PROJECT_ROOT"/assets/*.css "$PROJECT_ROOT"/assets/*.js "$PROJECT_ROOT"/bin/* -- \
+    "$INSTALL_ROOT/VERSION" "$INSTALL_ROOT"/scripts/* "$INSTALL_ROOT"/assets/*.css "$INSTALL_ROOT"/assets/*.js "$INSTALL_ROOT"/bin/*
 }
 if [ "$PROJECT_ROOT" != "$INSTALL_ROOT" ] && ! runtime_matches; then
   install_args=(--no-launchers --no-launch)
