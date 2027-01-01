@@ -25,7 +25,8 @@ printf '%s\n' "$*" > "$FIXTURE_INSTALL_ARGS"
 printf 'install\n' >> "$FIXTURE_EVENTS"
 [ ! -f "$FIXTURE_FAIL" ] || exit 1
 SOURCE="$(cd "$(dirname "$0")/.." && pwd -P)"
-/usr/bin/rsync -a --delete "$SOURCE/" "$FIXTURE_INSTALLED/"
+# The real installer copies into an empty directory before replacing the runtime.
+/usr/bin/rsync -a --ignore-times --delete "$SOURCE/" "$FIXTURE_INSTALLED/"
 INSTALL
 cat > "$TEMPORARY/node" <<'NODE'
 #!/bin/bash
@@ -64,6 +65,14 @@ for file in scripts/token-usage.mjs scripts/injector.mjs assets/token-overlay.js
   /usr/bin/cmp -s "$SOURCE/$file" "$INSTALLED/$file"
   assert_no_install
 done
+# Matching sizes and timestamps still require matching bytes.
+printf 'HELPER\nupdated\n' > "$SOURCE/bin/CodexLauncher"
+touch -r "$INSTALLED/bin/CodexLauncher" "$SOURCE/bin/CodexLauncher"
+rm "$FIXTURE_EVENTS"
+run
+[ "$(/usr/bin/grep -c '^install$' "$FIXTURE_EVENTS")" = 1 ]
+/usr/bin/cmp -s "$SOURCE/bin/CodexLauncher" "$INSTALLED/bin/CodexLauncher"
+assert_no_install
 printf 'retired\n' > "$INSTALLED/scripts/removed-helper.sh"
 rm "$FIXTURE_EVENTS"
 run
@@ -75,6 +84,7 @@ run
 /usr/bin/grep -Fxq install "$FIXTURE_EVENTS"
 assert_no_install
 printf 'image changed\n' > "$SOURCE/assets/background.jpg"
+printf 'ignored\n' > "$INSTALLED/scripts/.hidden.js"
 assert_no_install
 # Keep a newer runtime when an older panel is opened. A newer panel can still upgrade.
 printf '1.9.10\n' > "$INSTALLED/VERSION"
