@@ -9,6 +9,51 @@ trap 'for pidfile in "$TEMPORARY/scripts/daemon-pids" "$TEMPORARY/recovery/daemo
 "$TEMPORARY/launcher-check" --self-check
 if "$TEMPORARY/launcher-check" --quit-new-launch /unrelated -1 >/dev/null 2>&1; then exit 1; fi
 if "$TEMPORARY/launcher-check" --quit-new-launch /unrelated "$$" >/dev/null 2>&1; then exit 1; fi
+
+# Exercise the native model with an isolated status command in place of the app entry point.
+mkdir -p "$TEMPORARY/runtime/scripts"
+cat > "$TEMPORARY/runtime/scripts/studio-command-macos.sh" <<'STUB'
+set -eu
+cd "$(dirname "$0")"
+[ "$1" = status ]
+printf 'status\n' >>events
+if [ -e connected ]; then applied=true; quit=false; else applied=false; quit=true; fi
+printf '{"version":"1.9.17","needsQuit":%s,"autostart":true,"autostartLoaded":true,"maskOpacity":0.7,"active":{"name":"測試","kind":"image","path":"%s","bytes":30,"applied":%s}}\n' "$quit" "$PWD/image.jpg" "$applied"
+STUB
+cp "$ROOT/presets/preset-forest-mist/background.jpg" "$TEMPORARY/runtime/scripts/image.jpg"
+sed '/^@main$/,$d' "$ROOT/native/Xskin.swift" > "$TEMPORARY/Runner.swift"
+cat >> "$TEMPORARY/Runner.swift" <<'SWIFT'
+@main
+struct Runner {
+  @MainActor static func main() async throws {
+    let model = StudioModel()
+    let fixture = Bundle.main.resourceURL!.appendingPathComponent("runtime/scripts")
+    func waitReady() async throws {
+      for _ in 0..<200 where model.busy || !model.previewReady { try await Task.sleep(nanoseconds: 10_000_000) }
+      precondition(model.previewReady && !model.busy)
+    }
+    model.refresh()
+    try await waitReady()
+    precondition(model.snapshot?.needsQuit == true && model.canApply)
+    let image = model.previewImage
+    try Data().write(to: fixture.appendingPathComponent("connected"))
+    model.refresh()
+    model.refresh()
+    try await waitReady()
+    precondition(model.snapshot?.active?.applied == true && !model.canApply, "Refresh missed connection change")
+    precondition(model.previewImage === image)
+    model.setMaskEditing(true)
+    model.setMaskOpacity(0.31)
+    model.refresh()
+    let calls = try String(contentsOf: fixture.appendingPathComponent("events"), encoding: .utf8)
+    precondition(calls == "status\nstatus\n" && model.maskOpacity == 0.31 && !model.busy)
+    print("PASS: reload updates connection once, keeps the decoded image and preserves unsaved mask edits.")
+  }
+}
+SWIFT
+/usr/bin/xcrun swiftc -parse-as-library -target "$(/usr/bin/uname -m)-apple-macos13.0" "$TEMPORARY/Runner.swift" "$ROOT/native/Localization.swift" -o "$TEMPORARY/check"
+"$TEMPORARY/check"
+
 mkdir -p "$TEMPORARY/scripts/state"
 cp "$ROOT/scripts/direct-launch-macos.sh" "$ROOT/scripts/start-dream-skin-macos.sh" "$TEMPORARY/scripts/"
 cat > "$TEMPORARY/scripts/common-macos.sh" <<'STUB'

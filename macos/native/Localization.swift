@@ -19,7 +19,7 @@ enum XskinLanguage: String, CaseIterable, Identifiable {
 }
 
 enum XskinText: String, CaseIterable {
-  case preview, source, preferences, pending, appliedBadge, savedBadge, imageBackground, original4K, originalMP4
+  case preview, refreshStatus, source, preferences, pending, appliedBadge, savedBadge, imageBackground, original4K, originalMP4
   case noMedia, preparingPreview, previewUnavailable, previewHint, previewAccessibility, localMedia, mediaType, image, mp4Video, resolution, fileSize, reading, videoHint
   case mediaFormats, importBackground, changeBackground, dropHint, chooseFile, chooseFileHelp, fileLimits, importPanelHint, importMedia, importMenu
   case autostartLabel, autostartHint, activeBackground, notConfigured, autostartUnavailable, maskDepth, light, dark, entireWindow, language, localProcessing, privacy
@@ -34,6 +34,7 @@ enum XskinText: String, CaseIterable {
 enum XskinLocalization {
   // Each row follows XskinLanguage.allCases: English, Traditional Chinese, Simplified Chinese, Japanese.
   private static let translations: [XskinText: [String]] = [
+    .refreshStatus: ["Refresh background status", "重新整理背景狀態", "刷新背景状态", "背景の状態を更新"],
     .preview: ["Preview", "畫面預覽", "画面预览", "プレビュー"],
     .source: ["Source", "素材來源", "素材来源", "素材"],
     .preferences: ["Preferences", "使用偏好", "使用偏好", "環境設定"],

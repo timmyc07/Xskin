@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Click the refresh button beside Preview or press ⌘R to check the connection and reload saved settings. Refresh reuses an unchanged preview and stays disabled during mask edits.
+- Compare runtime files in one signed Node process when opening the panel. Matching builds and newer installed engines skip installation.
+
 ## 1.9.17 — 2027-01-01
 
 - Handle a second ordinary launch during automatic apply while it is still fresh. Start the background watcher once the official app connection is ready.

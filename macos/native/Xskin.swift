@@ -94,7 +94,7 @@ private final class StudioModel: ObservableObject {
   }
 
   @Published var snapshot: StudioSnapshot?
-  @Published var operation: Operation? = .loading
+  @Published var operation: Operation?
   @Published var error: XskinText?
   @Published var notice: XskinText?
   @Published var language: XskinLanguage {
@@ -129,6 +129,7 @@ private final class StudioModel: ObservableObject {
   var media: StudioMedia? { snapshot?.selection ?? snapshot?.active }
   var busy: Bool { operation != nil }
   var hasPendingMask: Bool { maskEdited }
+  var canRefresh: Bool { !busy && !editingMask && !hasPendingMask }
   var canApply: Bool {
     !busy && !importFailed && previewReady && (snapshot?.selection?.id != nil || snapshot?.active?.applied == false)
   }
@@ -157,7 +158,8 @@ private final class StudioModel: ObservableObject {
   }
 
   func refresh() {
-    guard snapshot == nil else { return }
+    guard canRefresh else { return }
+    operation = .loading
     Task { await perform("status", operation: .loading) }
   }
 
@@ -267,7 +269,8 @@ private final class StudioModel: ObservableObject {
       let result = try await StudioCommand.run(command, arguments: arguments)
       snapshot = result
       if !maskEdited { maskOpacity = result.maskOpacity }
-      if command == "import" { importFailed = false }
+      if command == "import" || command == "status" { importFailed = false }
+      if command == "status" && !previewReady && !decoding { previewPath = "" }
       notice = result.messageCode.map { XskinText(rawValue: $0) ?? .operationFailed }
       preparePreview()
     } catch {
@@ -429,7 +432,7 @@ private struct StudioView: View {
     .preferredColorScheme(.dark)
     .environment(\.locale, model.language.locale)
     .background(WindowObserver(model: model))
-    .onAppear { model.refresh() }
+    .onAppear { if model.snapshot == nil { model.refresh() } }
     .onDrop(of: [UTType.fileURL], isTargeted: $dropTargeted) { model.acceptDrop($0) }
     .overlay {
       if dropTargeted && !model.busy {
@@ -450,6 +453,15 @@ private struct StudioView: View {
             .padding(.horizontal, 9).padding(.vertical, 4)
             .background(Capsule().fill(StudioStyle.raised))
         }
+        Button(action: model.refresh) {
+          Image(systemName: "arrow.clockwise").frame(width: 24, height: 24)
+        }
+        .buttonStyle(.plain)
+        .disabled(!model.canRefresh)
+        .keyboardShortcut("r", modifiers: .command)
+        .help(model.text(.refreshStatus))
+        .accessibilityLabel(model.text(.refreshStatus))
+        .accessibilityIdentifier("refresh-status")
       }
       ZStack {
         Color.black.opacity(0.45)
