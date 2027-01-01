@@ -41,6 +41,7 @@ function createFixture() {
       querySelector(selector) {
         if (selector === 'main[data-app-shell-main-surface]:not([data-app-shell-active-page="false"] *)') return markers.shell ? {} : null;
         if (selector === "aside.app-shell-left-panel") return markers.sidebar ? {} : null;
+        if (selector === 'button[aria-controls="app-shell-sidebar"][aria-expanded="false"]') return markers.collapsed ? {} : null;
         return null;
       },
     },
@@ -71,6 +72,10 @@ assert.deepEqual(guarded.context.window.installs, [], "Auxiliary app targets mus
 guarded.markers.shell = true;
 guarded.observers[0].callback([]);
 assert.deepEqual(guarded.context.window.installs, [], "A main surface without the Codex sidebar is not sufficient.");
+
+guarded.markers.collapsed = true;
+guarded.observers[0].callback([]);
+assert.deepEqual(guarded.context.window.installs, ["guarded"], "The native expand button identifies a collapsed Codex sidebar.");
 
 const childFrame = createFixture();
 childFrame.context.window.top = {};

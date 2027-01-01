@@ -12,7 +12,7 @@ Use **Refresh** to reload current settings. If an interrupted change needs recov
 
 ## Install or update locally
 
-Download the [macOS plugin 1.9.15 ZIP](https://github.com/timmyc07/Xskin/releases/download/v1.9.15/xskin-plugin-v1.9.15.zip), extract it and retain the complete folder. The compiled server/UI are included; users need neither npm nor Xcode. The [macOS release page](https://github.com/timmyc07/Xskin/releases/tag/v1.9.15) also provides the standalone app and SHA-256 files.
+Download the [macOS plugin 1.9.17 ZIP](https://github.com/timmyc07/Xskin/releases/download/v1.9.17/xskin-plugin-v1.9.17.zip), extract it and retain the complete folder. The compiled server/UI are included; users need neither npm nor Xcode. The [macOS release page](https://github.com/timmyc07/Xskin/releases/tag/v1.9.17) also provides the standalone app and SHA-256 files.
 
 When updating an existing installation from a different extracted path, first run `codex plugin marketplace remove codex-background-studio-local`, then run the two commands below. This replaces only the Xskin marketplace source; keep existing background data and other marketplaces.
 

@@ -7,19 +7,19 @@
 Bring your favorite images and original 4K videos into Codex.<br>
 Import, preview, and apply inside Codex on macOS and Windows, or use the standalone apps.
 
-[![macOS](https://img.shields.io/badge/macOS-1.9.15-dceda0?style=flat-square)](https://github.com/timmyc07/Xskin/releases/tag/v1.9.15)
+[![macOS](https://img.shields.io/badge/macOS-1.9.17-dceda0?style=flat-square)](https://github.com/timmyc07/Xskin/releases/tag/v1.9.17)
 [![Windows](https://img.shields.io/badge/Windows-1.10.1-dceda0?style=flat-square)](https://github.com/timmyc07/Xskin/releases/tag/windows-v1.10.1)
 ![macOS 13+](https://img.shields.io/badge/macOS-13%2B-202420?style=flat-square&logo=apple&logoColor=white)
 ![Apple Silicon](https://img.shields.io/badge/Apple_Silicon-arm64-202420?style=flat-square)
 [![MIT License](https://img.shields.io/badge/license-MIT-202420?style=flat-square)](macos/LICENSE)
 
-**[Windows standalone](https://github.com/timmyc07/Xskin/releases/download/windows-v1.10.1/Xskin-1.10.1-windows-x64.zip)** · **[Windows Codex plugin](https://github.com/timmyc07/Xskin/releases/download/windows-v1.10.1/xskin-plugin-v1.10.1-windows-x64.zip)** · **[macOS standalone](https://github.com/timmyc07/Xskin/releases/download/v1.9.15/Xskin-v1.9.15-macos-arm64.zip)** · **[macOS Codex plugin](https://github.com/timmyc07/Xskin/releases/download/v1.9.15/xskin-plugin-v1.9.15.zip)**
+**[Windows standalone](https://github.com/timmyc07/Xskin/releases/download/windows-v1.10.1/Xskin-1.10.1-windows-x64.zip)** · **[Windows Codex plugin](https://github.com/timmyc07/Xskin/releases/download/windows-v1.10.1/xskin-plugin-v1.10.1-windows-x64.zip)** · **[macOS standalone](https://github.com/timmyc07/Xskin/releases/download/v1.9.17/Xskin-v1.9.17-macos-arm64.zip)** · **[macOS Codex plugin](https://github.com/timmyc07/Xskin/releases/download/v1.9.17/xskin-plugin-v1.9.17.zip)**
 
-[Windows SHA-256 checksums](https://github.com/timmyc07/Xskin/releases/tag/windows-v1.10.1#release-assets) · [Report an issue](https://github.com/timmyc07/Xskin/issues)
+[Windows SHA-256 checksums](https://github.com/timmyc07/Xskin/releases/tag/windows-v1.10.1#release-assets) · [macOS app SHA-256](https://github.com/timmyc07/Xskin/releases/download/v1.9.17/Xskin-v1.9.17-macos-arm64.sha256) · [macOS plugin SHA-256](https://github.com/timmyc07/Xskin/releases/download/v1.9.17/xskin-plugin-v1.9.17.sha256) · [Report an issue](https://github.com/timmyc07/Xskin/issues)
 
 English by default · Traditional Chinese · Simplified Chinese · Japanese
 
-> **Windows 1.10.1 · macOS 1.9.15.** Windows applies backgrounds sooner during launch and reapply. Hidden video backgrounds can finish startup before the first frame decodes. Open **More → Xskin** or use the standalone app. [Installation](docs/in-app-studio.md)
+> **Windows 1.10.1 · macOS 1.9.17.** On Mac, restore your saved background without importing the file again. Xskin now handles overlapping launches and recognizes a collapsed sidebar. On Windows, backgrounds appear sooner during startup and reapply. [Installation](docs/in-app-studio.md)
 
 [Windows guide](windows/README.md) · [macOS guide](docs/background-panel.md) · [Windows performance measurements](windows/references/performance.md)
 
@@ -87,7 +87,9 @@ The panel shares saved media and preferences with the standalone app on the same
 - **Windows:** extract the complete standalone ZIP and open **Install Xskin.exe** or **xskin.exe**. Keep the accompanying DLLs, `data`, `scripts` and `assets` together. For **More → Xskin**, also install the [Windows Codex plugin](windows/README.en.md#embedded-studio). Flutter and Node.js are bundled.
 - **macOS:** install the [Codex plugin](docs/in-app-studio.md#install-or-update-locally), then open **More → Xskin** inside Codex. The standalone **Xskin.app** remains available; move it to Applications to use it. Packaged users need no separate Node.js, package manager or Xcode.
 
-If the macOS panel reports **No background connection is available**, enable **Apply when official Codex opens**, fully quit Codex, then reopen the official app. That fresh launch gracefully reopens once to establish the background connection. Return to Xskin and apply your pending selection. Opening the panel alone does not enable automatic startup. See [first-use connection requirements](docs/in-app-studio.md#applying-without-interrupting-the-current-app).
+**Restore a saved background on Mac.** Open **Xskin.app** and click **Apply saved background**. If Xskin reports a missing connection, press ⌘Q in ChatGPT or Codex, then click Apply in Xskin. A pending import keeps its own Apply button.
+
+If the embedded macOS panel reports **No background connection is available**, enable **Apply when official Codex opens**, fully quit Codex, then reopen the official app. That fresh launch gracefully reopens once to establish the background connection. Return to Xskin and apply your pending selection. Opening the panel alone does not enable automatic startup. See [first-use connection requirements](docs/in-app-studio.md#applying-without-interrupting-the-current-app).
 
 > The macOS app uses an ad-hoc signature and has not been notarized with Apple Developer ID. macOS may show a source verification warning. Download from this project's Release page and review the [user guide](docs/background-panel.md).
 
@@ -113,7 +115,7 @@ Video preview starts paused so you can inspect it when needed. Background playba
 
 ### Pick up where you left off
 
-macOS 1.9.15 keeps the **official Codex app** as its normal entry: an enabled background service gracefully reopens each new ordinary launch once to apply the saved background and overlay. Xskin can stay closed. The optional `~/Applications/Codex (Xskin).app` starts directly with the background connection and avoids that reopen. Opening the embedded panel alone does not enable automatic startup; Apply and mask changes require an existing verified background connection.
+On macOS 1.9.17, enable **Apply when official Codex opens** to restore your saved background automatically. The service reopens each fresh launch once. Xskin can stay closed. The optional `~/Applications/Codex (Xskin).app` starts directly with the background connection and avoids that reopen. Opening the embedded panel alone does not enable automatic startup; Apply and mask changes require an existing verified background connection.
 
 On Windows, Apply and Resume repair an enabled login monitor that has stopped or is missing. Pending media is preserved. It also includes the shared studio, retained original-media previews, six presets, watcher reuse and hidden Dot verification fixes. Explicitly enable **Apply when official Codex opens** to start the per-user login monitor; future fresh ordinary launches gracefully reopen once. Existing, paused and debugging sessions are skipped. Codex (Xskin) remains the direct-launch option. See [Windows parity and validation](docs/windows-parity.md).
 
@@ -158,7 +160,7 @@ The debugging connection binds only to the loopback address. Xskin remains an ex
 | In-Codex panel | macOS and Windows local execution; use the matching platform plugin package |
 | Interface languages | English, Traditional Chinese, Simplified Chinese, and Japanese |
 
-- Releases are platform-specific: **windows-v1.10.1** for Windows x64 standalone/plugin and **v1.9.15** for macOS arm64/plugin. The Windows app is unsigned; use the project's official Release files and verify their SHA-256 checksums.
+- Releases are platform-specific: **windows-v1.10.1** for Windows x64 standalone/plugin and **v1.9.17** for macOS arm64/plugin. The Windows app is unsigned; use the project's official Release files and verify their SHA-256 checksums.
 - Both platforms support the optional Codex (Xskin) direct entry and an explicitly enabled official-app entry with one graceful reopen per fresh launch.
 - Automated macOS tests and Windows runner/Flutter checks passed. Three physical cold starts, login/Store-update checks and complete official-app Home/task visual inspection remain pending; see the [validation report](docs/platforms.md#2026-10-23-overlay-layout-validation). CDP/CSS authorization remains unconfirmed.
 - A cold start still needs application loading and media decoding. Startup time depends on app state, media, and hardware; no fixed latency is guaranteed. See the [measured startup results](docs/startup-verification.md).
@@ -204,4 +206,4 @@ Codex, OpenAI, macOS, Apple, and other product names and trademarks belong to th
 
 ---
 
-**Bring your favorite scene into your everyday work.** [Windows →](https://github.com/timmyc07/Xskin/releases/tag/windows-v1.10.1) · [macOS →](https://github.com/timmyc07/Xskin/releases/tag/v1.9.15)
+**Bring your favorite scene into your everyday work.** [Windows →](https://github.com/timmyc07/Xskin/releases/tag/windows-v1.10.1) · [macOS →](https://github.com/timmyc07/Xskin/releases/tag/v1.9.17)

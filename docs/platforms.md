@@ -7,6 +7,10 @@
 | Codex (Xskin) | The shortcut starts the official app with the background connection on its first launch. On macOS, the locked shortcut delegates signature validation, interrupted-operation recovery and startup to the same script. |
 | Official app icon | The macOS LaunchAgent receives a native launch notification. Windows Task Scheduler listens for the official package activation event. An eligible, newly opened ordinary session gets one graceful reopen so the app can establish the background connection. A declined quit leaves the app running. |
 
+On macOS 1.9.17, open Xskin and click **Apply saved background** to start with the existing image or video. If ChatGPT or Codex is already open without a background connection, quit it with ⌘Q and click Apply in Xskin. Pending imports remain available. The in-app panel keeps its existing-session requirement.
+
+If a second ordinary launch wins the macOS handoff, Xskin releases the launch observer promptly so the queued notification can still pass the 15-second freshness check. The watcher starts after connection ownership is verified. A collapsed sidebar is recognized by its native expand button alongside the active main surface.
+
 On Windows, a hidden window with suspended video can finish startup before its first frame decodes. Xskin still verifies the selected artwork, stylesheet and mask. Visible windows retain the first-frame check.
 
 Windows checks for a newly opened renderer promptly during startup and starts verification as soon as the watcher or reapply command hands off the theme. Visible video still has to decode and show playback progress.
@@ -53,6 +57,10 @@ macOS/plugin **1.9.12** and Windows **1.9.12** share the embedded studio, comple
 | Both injectors | A document that changes after discovery and a child frame that exposes a matching shell must not receive the skin. |
 
 The fixtures drive Xskin and simulated host events. Actual message delivery and navigation belong to the official desktop app and require separate end-to-end testing.
+
+## Composer menus
+
+On macOS and Windows, the composer’s Add menu uses the theme’s solid panel color for the menu and its sticky section headings. Descriptions use the theme’s secondary text color. Other floating panels retain their existing transparency.
 
 ## Full-screen previews
 
@@ -248,3 +256,5 @@ The installed macOS app examined for this audit is Codex/ChatGPT `26.1027.51404`
 Windows validation uses Windows 11 ARM in Parallels and Windows PowerShell 5.1 with official Node 24.22.2. The VM has no registered official Codex package, so package/launch/Apply behavior is exercised through isolated fixtures and real per-user scheduled tasks rather than a signed-in live Windows Codex. Physical reboot/Store-upgrade acceptance and a fresh Home visual inspection remain outstanding. The computer-use tool denies access to the Codex app, so this audit does not claim a new Home/task screenshot review.
 
 Documentation checked: Context7's Microsoft Windows PowerShell/Appx documentation and [Task Scheduler actions](https://learn.microsoft.com/en-us/windows/win32/taskschd/task-actions). The indexed Appx reference is the Windows Server 2025 documentation rather than a PowerShell 5.1-specific snapshot; actual execution is verified on Windows PowerShell 5.1. No project dependency was changed. macOS full tests, native build and signed live Doctor/Verify passed; plugin tests passed 76 with two Windows-only skips; portable Windows JavaScript regressions passed. Windows full-run and package CI passed on the repair commit; final release checks are recorded in the release notes.
+
+On macOS and Windows, playing video backgrounds sample a 32 × 18 frame at most every two seconds to match the interface to the dominant hue. The renderer keeps the last applied palette while the hue shifts by less than 3° and the adjusted saturation changes by less than 2.5 percentage points. This lets gradual scene changes accumulate without restyling the document for color noise. The selected shell appearance controls text and panel brightness. On playback failure or reduced motion, the poster theme returns.

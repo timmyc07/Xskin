@@ -1,20 +1,16 @@
 # Xskin for macOS
 
-**1.9.15** respects the Codex UI font and reveals the wallpaper over 240 ms when motion is enabled. See the [preview fixes](../docs/platforms.md#full-screen-previews).
+**Xskin 1.9.17** restores your saved image or video without another import. It handles overlapping app launches and recognizes the native sidebar when collapsed.
 
-[Download the macOS Codex plugin 1.9.15](https://github.com/timmyc07/Xskin/releases/download/v1.9.15/xskin-plugin-v1.9.15.zip), retain the complete folder and follow the [in-app installation guide](../docs/in-app-studio.md#install-or-update-locally). The standalone native app remains available below.
+[Download the Apple Silicon app](https://github.com/timmyc07/Xskin/releases/download/v1.9.17/Xskin-v1.9.17-macos-arm64.zip) · [Download the Codex plugin](https://github.com/timmyc07/Xskin/releases/download/v1.9.17/xskin-plugin-v1.9.17.zip) · [Checksums and release notes](https://github.com/timmyc07/Xskin/releases/tag/v1.9.17)
 
-**1.8.5** retains the latest valid plan reported in the same session and identifies it as conversation history, not live account status. Zero cache writes are “unconfirmed” with an explanation and source value in the tooltip; missing fields never become zero. [Usage fields, source evidence and validation](https://github.com/timmyc07/Xskin/blob/v1.8.5/docs/usage-fields.md).
+## Restore a saved background
 
-After an interrupted apply or mask change, Xskin recovers the previous settings before the next managed operation; keep its data directory. Direct-entry clicks can repair a missing Xskin watcher without restarting an already connected Codex. Matching displayed versions also receive changed runtime payloads. See the [reliability review](https://github.com/timmyc07/Xskin/blob/v1.8.4/docs/macos-reliability.md) for exact automated coverage and pending physical acceptance.
-
-**1.8.4** repairs usage reconnection, direct-entry recovery and rebuilt-runtime updates, and protects active settings during interrupted applies. [Scenario coverage, actual tests and remaining limits](https://github.com/timmyc07/Xskin/blob/v1.8.4/docs/macos-reliability.md).
-
-Xskin is a native macOS app for importing, previewing, and applying local images and original 4K MP4 backgrounds to official Codex Desktop. The `macos/` directory includes the native app source and the self-contained `codex-dream-skin` background engine.
+Open **Xskin.app** and select **Apply saved background**. If ChatGPT or Codex is open without a background connection, press ⌘Q in that app and retry in Xskin. A pending import takes priority in the native preview. The connected [in-app panel](../docs/in-app-studio.md#install-or-update-locally) can resume your saved background while keeping the import.
 
 ## Native app
 
-[Download Xskin 1.9.15](https://github.com/timmyc07/Xskin/releases/download/v1.9.15/Xskin-v1.9.15-macos-arm64.zip), extract the archive, and move **Xskin.app** to Applications. The prebuilt app requires macOS 13 or later, Apple Silicon and official Codex Desktop; no separate Node.js or Xcode installation is needed. The release uses an ad-hoc signature and is not Apple Developer ID notarized. The [release page](https://github.com/timmyc07/Xskin/releases/tag/v1.9.15) provides the matching plugin ZIP and SHA-256 files.
+[Download Xskin 1.9.17](https://github.com/timmyc07/Xskin/releases/download/v1.9.17/Xskin-v1.9.17-macos-arm64.zip), extract the archive, and move **Xskin.app** to Applications. The prebuilt app requires macOS 13 or later, Apple Silicon and official Codex Desktop; no separate Node.js or Xcode installation is needed. The release uses an ad-hoc signature and is not Apple Developer ID notarized. The [release page](https://github.com/timmyc07/Xskin/releases/tag/v1.9.17) provides the matching plugin ZIP and SHA-256 files.
 
 Use the system file picker or drag a local image or MP4 into the app, inspect its native preview, and apply when ready. The mask-depth slider updates all surfaces together (0–100%, default 62%); release it to apply, or adjust it with the keyboard. Mask depth, pending imports, and your language preference persist locally. English is the default interface, with Traditional Chinese, Simplified Chinese, and Japanese available in the app.
 
@@ -24,7 +20,7 @@ Paused or disabled sessions are skipped and stay paused until explicit Apply. If
 
 The task overlay includes the Windows draft-ID, serialized-subscription, lifecycle fan, long-log and new-session-file fixes. In 1.8.3 it sits above the input, wraps on narrow windows and stays hidden on Home. The composer and native project/files/plugins toolbar reveal the image/video through matching translucent surfaces. CDP/CSS authorization remains unconfirmed; unchanged official files do not establish permission. See [evidence, validation and recovery](https://github.com/timmyc07/Xskin/blob/v1.8.4/docs/direct-launch-shortcut.md).
 
-For functional source `bdd6751`, all 67 plugin tests, the full macOS runner, 204 isolated layouts / 720 scroll positions and both [CI](https://github.com/timmyc07/Xskin/actions/runs/39955991318) and [Windows Flutter/package CI](https://github.com/timmyc07/Xskin/actions/runs/39955991299) passed. The user confirmed the same video after Apply in local 1.9.4: preview, background and bottom controls work. Publish only after final-commit checks pass; their results are recorded in the pull request and release notes. Three physical cold starts, complete Home/task inspection and sustained playback remain pending. To upgrade, retain the old native/plugin package and data directory, close the panel and install the complete new package; engine updates preserve the official app and saved media/preferences. Disable automatic backgrounds before reinstalling a retained package for rollback, without deleting saved data.
+To upgrade, retain the old package and your data directory, close the panel and install the complete new package. To roll back, disable automatic backgrounds and reinstall the retained package. Your media and preferences stay in place.
 
 See the [product README](../README.md) and [native app user guide](../docs/background-panel.md) for current features, formats, installation, and startup limitations. The sections below document the advanced engine and retained command-line workflows.
 

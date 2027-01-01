@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.9.17 — 2027-01-01
+
+- Handle a second ordinary launch during automatic apply while it is still fresh. Start the background watcher once the official app connection is ready.
+- Recognize the native sidebar expand button on Home and in conversations when the sidebar is collapsed.
+- Apply the saved image or video directly from Xskin. A disconnected window gets quit-and-retry instructions, and pending imports survive without a redundant second launch.
+
+- Reduce chat stutter by updating token and cache counts in place and ignoring small video color fluctuations that used to restyle the entire window.
+- Give the composer’s Add menu and sticky section headings an opaque theme background so chat text and scrolling items stay hidden behind them.
+
+## 1.9.16 — 2026-12-06
+
+- Match theme colors to playing video scenes and improve composer and floating panel readability.
+
 ## 1.9.15 — 2026-12-03
 
 - Verified the signed runtime and live background on Codex Desktop 26.1123.92249 (build 32874) on Apple Silicon.

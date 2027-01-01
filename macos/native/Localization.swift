@@ -24,6 +24,7 @@ enum XskinText: String, CaseIterable {
   case mediaFormats, importBackground, changeBackground, dropHint, chooseFile, chooseFileHelp, fileLimits, importPanelHint, importMedia, importMenu
   case autostartLabel, autostartHint, activeBackground, notConfigured, autostartUnavailable, maskDepth, light, dark, entireWindow, language, localProcessing, privacy
   case statusPrefix, statusReady, statusApplied, statusChoose, operationLoading, operationImporting, operationApplying, operationAutostart, operationMask, applyBusy, applyButton, applySuccess, applyImport
+  case applySaved, statusSaved, needsQuit = "resume_unavailable"
   case launchFailed, resourcesUnavailable, responseInvalid, maskResponseInvalid, localFileRequired, dropOneFile, dropUnreadable, fileUnreadable, imageDecode, videoUnplayable, videoNoFrames, videoDecode, mediaUnsupported
   case imported, applied, maskUpdated = "mask_updated", autostartEnabled = "autostart_enabled", autostartDisabled = "autostart_disabled"
   case fileAccessDenied = "file_access_denied"
@@ -90,6 +91,9 @@ enum XskinLocalization {
     .applyButton: ["Apply this background", "套用這個背景", "应用这个背景", "この背景を適用"],
     .applySuccess: ["Background applied", "背景已套用", "背景已应用", "背景を適用しました"],
     .applyImport: ["Import a file to apply", "匯入素材以套用", "导入素材以应用", "素材を読み込んで適用"],
+    .applySaved: ["Apply saved background", "套用已儲存背景", "应用已保存背景", "保存した背景を適用"],
+    .statusSaved: ["Apply to open Codex with your saved background.", "按下套用，即可以已儲存的背景開啟 Codex。", "点击应用，即可使用已保存的背景打开 Codex。", "適用すると、保存した背景で Codex が開きます。"],
+    .needsQuit: ["No background connection. Quit ChatGPT or Codex with ⌘Q, then click Apply here.", "背景尚未連線。請在 ChatGPT 或 Codex 按 ⌘Q 完整退出，再回到這裡按套用。", "背景尚未连接。请在 ChatGPT 或 Codex 按 ⌘Q 完全退出，再回到这里点击应用。", "背景に接続できません。ChatGPT または Codex を ⌘Q で終了し、ここで適用してください。"],
     .launchFailed: ["Xskin could not apply the background. Fully exit Codex, then retry Codex (Xskin). Codex was left running.", "Xskin 無法套用背景。請完整退出 Codex 後，再開啟 Codex（Xskin）；目前的 Codex 已保留。", "Xskin 无法应用背景。请完全退出 Codex 后，再打开 Codex（Xskin）；当前 Codex 已保留。", "背景を適用できませんでした。Codex を完全終了して Codex (Xskin) を再度開いてください。起動中の Codex は維持されます。"],
     .resourcesUnavailable: ["App resources are unavailable. Reinstall Xskin.", "無法讀取程式資源，請重新安裝 Xskin。", "无法读取程序资源，请重新安装 Xskin。", "アプリのリソースを読み込めません。Xskin を再インストールしてください。"],
     .responseInvalid: ["The local service returned incomplete data. Reopen Xskin.", "本機背景服務回傳的資料不完整，請重新開啟 Xskin。", "本地背景服务返回的数据不完整，请重新打开 Xskin。", "ローカルサービスからのデータが不完全です。Xskin を開き直してください。"],

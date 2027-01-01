@@ -11,7 +11,7 @@ import { setTimeout as delay } from "node:timers/promises";
 const scriptPath = fileURLToPath(import.meta.url);
 const here = path.dirname(scriptPath);
 const root = path.resolve(here, "..");
-const SKIN_VERSION = "1.9.15";
+const SKIN_VERSION = "1.9.17";
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 const CDP_ID_PATTERN = /^[A-Za-z0-9._-]{1,200}$/;
 const MAX_CONFIG_BYTES = 1024 * 1024;
@@ -84,7 +84,8 @@ export function detectSurface() {
   const work = location.origin === "https://chatgpt.com";
   if (!app && !work) return null;
   if (app && document.querySelector('main[data-app-shell-main-surface]:not([data-app-shell-active-page="false"] *)') &&
-    document.querySelector('aside.app-shell-left-panel')) return "codex";
+    (document.querySelector('aside.app-shell-left-panel') ||
+      document.querySelector('button[aria-controls="app-shell-sidebar"][aria-expanded="false"]'))) return "codex";
   if (work && document.querySelector('main#main #thread') && document.querySelector('#prompt-textarea')) return "work";
   if (app && new URLSearchParams(location.search).get('initialRoute') === '/avatar-overlay' &&
     document.querySelector('.codex-avatar-root') &&
@@ -728,10 +729,12 @@ async function verifySession(session) {
     const shell = box(document.querySelector(mainSelector));
     const composer = box(document.querySelector('[data-composer-body]:not([data-app-shell-active-page="false"] *)'));
     const sidebar = box(document.querySelector(sidebarSelector));
+    const sidebarCollapsed = surface === 'codex' && !sidebar?.visible &&
+      Boolean(box(document.querySelector('button[aria-controls="app-shell-sidebar"][aria-expanded="false"]'))?.visible);
     const chrome = document.getElementById('codex-dream-skin-chrome');
     const videoElement = document.getElementById('codex-dream-skin-video');
     const maskStyle = getComputedStyle(document.body, '::before');
-    const maskAlpha = /^rgba?\\(0,\\s*0,\\s*0(?:,\\s*([\\d.]+))?\\)$/.exec(maskStyle.backgroundColor);
+    const maskAlpha = /^rgba?\\(\\d+,\\s*\\d+,\\s*\\d+(?:,\\s*([\\d.]+))?\\)$/.exec(maskStyle.backgroundColor);
     const clearSurface = (node) => !node || (
       ['rgba(0, 0, 0, 0)', 'transparent'].includes(getComputedStyle(node).backgroundColor) &&
       getComputedStyle(node).backgroundImage === 'none'
@@ -823,6 +826,7 @@ async function verifySession(session) {
       shell,
       composer,
       sidebar,
+      sidebarCollapsed,
       viewport: { width: innerWidth, height: innerHeight },
       documentOverflow: {
         x: document.documentElement.scrollWidth > document.documentElement.clientWidth,
@@ -835,7 +839,7 @@ async function verifySession(session) {
           (dotCards.length > 0 ? dotCards.every(card => card.video || card.poster) :
             (document.hidden || dotClipVerified) && result.video?.cardsVisible === false && result.video.suspended)
         : result.chromePresent && result.chromePointerEvents === 'none' &&
-          Boolean(result.shell?.visible) && (surface === 'work' || Boolean(result.sidebar?.visible)));
+          Boolean(result.shell?.visible) && (surface === 'work' || result.sidebar?.visible || sidebarCollapsed));
     // Project selector markup varies across Codex builds — soft requirement.
     const homePass = !result.homeRoute || (
       result.homePresent && (result.video || result.wallpaperLayout ? result.composer?.visible :

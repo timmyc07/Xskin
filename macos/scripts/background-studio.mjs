@@ -19,6 +19,7 @@ const lockPath = path.join(studioRoot, "operation.lock");
 const transactionPath = path.join(themeRoot, ".studio-transaction.json");
 const run = promisify(execFile);
 const imageExtensions = new Set([".png", ".jpg", ".jpeg", ".webp", ".heic", ".heif", ".tif", ".tiff"]);
+const CONNECTION_UNAVAILABLE = 69; // start-dream-skin-macos.sh exits before applying.
 const DEFAULT_MASK_OPACITY = 0.62;
 const messages = Object.freeze({
   imported: "Media imported. Review the preview before applying the background.",
@@ -52,8 +53,8 @@ const errors = Object.freeze({
   apply_failed_unrestored: "The background was not applied, and previous settings could not be restored. Reopen Xskin to check its status.",
   mask_failed_restored: "The mask was not applied. Previous background settings were restored. Try again.",
   mask_failed_unrestored: "The mask was not applied, and previous settings could not be restored. Reopen Xskin to check its status.",
-  resume_unavailable: "The saved background could not resume on an existing verified Codex connection. Codex was not opened or restarted.",
-  invalid_command: "Use status, import, apply, autostart, mask, pause, resume, or recover.",
+  resume_unavailable: "No background connection. Fully quit ChatGPT or Codex, then apply again in Xskin.",
+  invalid_command: "Use status, import, apply, apply-saved, autostart, mask, pause, resume, or recover.",
   invalid_autostart: "The automatic apply setting is invalid.",
   invalid_mask: "Mask depth must be between 0 and 1, with at most two decimal places.",
   invalid_worker: "Internal background operations must be started by Xskin.",
@@ -138,16 +139,18 @@ async function status() {
     fs.readFile(path.join(scripts, "..", "VERSION"), "utf8"),
     readJson(path.join(themeRoot, "theme.json")),
     selectedMedia(),
-    run("/bin/bash", [path.join(scripts, "status-dream-skin-macos.sh"), "--json"], { timeout: 5000 }),
+    run("/bin/bash", [path.join(scripts, "status-dream-skin-macos.sh"), "--json", "--deep"], { timeout: 5000 }),
     run("/bin/bash", [path.join(scripts, "autostart-dream-skin-macos.sh"), "status"], { timeout: 5000 }),
   ]);
+  const { session, codexRunning, cdpOk } = JSON.parse(runtime.stdout);
   const file = config.video ?? config.image;
   if (!validName(file)) throw fail("invalid_background");
   const activePath = path.join(themeRoot, file);
   const stat = await regularFile(activePath);
   return {
     version: version.trim(),
-    active: { name: config.name, kind: config.video ? "video" : "image", path: activePath, bytes: stat.size, applied: JSON.parse(runtime.stdout).session === "active" },
+    active: { name: config.name, kind: config.video ? "video" : "image", path: activePath, bytes: stat.size, applied: session === "active" && cdpOk },
+    needsQuit: codexRunning && !cdpOk,
     selection: selected?.public ?? null,
     maskOpacity: config.maskOpacity ?? DEFAULT_MASK_OPACITY,
     autostart: /^enabled=true$/m.test(startup.stdout),
@@ -254,6 +257,10 @@ async function importMedia(file) {
   }
 }
 
+function startBackground(startArgs) {
+  return run("/bin/bash", [path.join(scripts, "start-dream-skin-macos.sh"), ...startArgs], { timeout: 180000, maxBuffer: 1024 * 1024 });
+}
+
 async function applySelection(id, existingOnly = false) {
   const startArgs = existingOnly ? ["--existing-only", "--reuse-watcher"] : [];
   const selected = await selectedMedia();
@@ -276,16 +283,16 @@ async function applySelection(id, existingOnly = false) {
     }
     await atomicJson(configPath, { ...selected.config, maskOpacity: previous.maskOpacity ?? DEFAULT_MASK_OPACITY });
     published = true;
-    await run("/bin/bash", [path.join(scripts, "start-dream-skin-macos.sh"), ...startArgs], { timeout: 180000, maxBuffer: 1024 * 1024 });
+    await startBackground(startArgs);
     await fs.unlink(transactionPath);
     journaled = false;
-  } catch {
+  } catch (error) {
     let restored = !published;
     if (published) {
       try {
         await atomicJson(configPath, previous);
         restored = true;
-        await run("/bin/bash", [path.join(scripts, "start-dream-skin-macos.sh"), ...startArgs], { timeout: 180000, maxBuffer: 1024 * 1024 }).catch(() => {});
+        if (error.code !== CONNECTION_UNAVAILABLE) await startBackground(startArgs).catch(() => {});
       } catch {}
     }
     if (restored) {
@@ -294,6 +301,7 @@ async function applySelection(id, existingOnly = false) {
         if (![previous.image, previous.video].includes(file)) await fs.unlink(path.join(themeRoot, file)).catch(() => {});
       }
     }
+    if (restored && error.code === CONNECTION_UNAVAILABLE) throw fail("resume_unavailable");
     throw fail(restored ? "apply_failed_restored" : "apply_failed_unrestored");
   }
   await fs.unlink(selectionPath);
@@ -315,19 +323,20 @@ async function applyMask(maskOpacity, existingOnly = false) {
     journaled = true;
     await atomicJson(configPath, { ...previous, maskOpacity });
     published = true;
-    await run("/bin/bash", [path.join(scripts, "start-dream-skin-macos.sh"), ...startArgs], { timeout: 180000, maxBuffer: 1024 * 1024 });
+    await startBackground(startArgs);
     await fs.unlink(transactionPath);
     journaled = false;
-  } catch {
+  } catch (error) {
     let restored = !published;
     if (published) {
       try {
         await atomicJson(configPath, previous);
         restored = true;
-        await run("/bin/bash", [path.join(scripts, "start-dream-skin-macos.sh"), ...startArgs], { timeout: 180000, maxBuffer: 1024 * 1024 }).catch(() => {});
+        if (error.code !== CONNECTION_UNAVAILABLE) await startBackground(startArgs).catch(() => {});
       } catch {}
     }
     if (restored && journaled) await fs.unlink(transactionPath).catch(() => {});
+    if (restored && error.code === CONNECTION_UNAVAILABLE) throw fail("resume_unavailable");
     throw fail(restored ? "mask_failed_restored" : "mask_failed_unrestored");
   }
   return "mask_updated";
@@ -340,7 +349,9 @@ try {
   const embedded = args[0] === "--embedded";
   if (embedded) args.shift();
   const [command, value, ...extra] = args;
-  if (extra.length || !["status", "import", "apply", "autostart", "mask", "pause", "resume", "recover"].includes(command) || (["status", "pause", "resume", "recover"].includes(command) && value !== undefined)) throw fail("invalid_command");
+  const noArgument = ["status", "apply-saved", "pause", "resume", "recover"].includes(command);
+  if (extra.length || (embedded && command === "apply-saved") ||
+      (noArgument ? value !== undefined : !["import", "apply", "autostart", "mask"].includes(command))) throw fail("invalid_command");
   if ((command === "import" && (!value || !path.isAbsolute(value))) || (command === "apply" && !validId(value))) throw fail(command === "import" ? "invalid_local_file" : "select_media");
   if (command === "autostart" && !["true", "false"].includes(value)) throw fail("invalid_autostart");
   if (command === "mask" && !/^(?:0(?:\.\d{1,2})?|1(?:\.0{1,2})?)$/.test(value ?? "")) throw fail("invalid_mask");
@@ -364,11 +375,15 @@ try {
       await run("/bin/bash", [path.join(scripts, "pause-dream-skin-macos.sh")], { timeout: 90000, maxBuffer: 1024 * 1024 });
       messageCode = "paused";
     }
-    else if (command === "resume") {
+    else if (command === "resume" || command === "apply-saved") {
+      const resume = command === "resume";
       try {
-        await run("/bin/bash", [path.join(scripts, "start-dream-skin-macos.sh"), "--existing-only"], { timeout: 180000, maxBuffer: 1024 * 1024 });
-      } catch { throw fail("resume_unavailable"); }
-      messageCode = "resumed";
+        await startBackground(resume ? ["--existing-only"] : []);
+      } catch (error) {
+        if (resume || error.code === CONNECTION_UNAVAILABLE) throw fail("resume_unavailable");
+        throw error;
+      }
+      messageCode = resume ? "resumed" : "applied";
     }
     else {
       await run("/bin/bash", [path.join(scripts, "autostart-dream-skin-macos.sh"), value === "true" ? "enable" : "disable"], { timeout: 30000 });

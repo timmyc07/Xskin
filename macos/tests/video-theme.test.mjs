@@ -193,6 +193,7 @@ try {
   const node = { getBoundingClientRect: () => ({ x: 0, y: 0, width: 1000, height: 700 }) };
   const videoNode = { ...node };
   let videoVisible = false;
+  let sidebarCollapsed = false;
   let homeRoute = false;
   let homePresent = false;
   let maskOpacity = 0.62;
@@ -215,7 +216,9 @@ try {
           return null;
         } };
         if (selector === '[data-composer-body]:not([data-app-shell-active-page="false"] *)') return node;
-        if (selector === 'aside.app-shell-left-panel' || selector === 'main[data-app-shell-main-surface]:not([data-app-shell-active-page="false"] *)') return node;
+        if (selector === 'aside.app-shell-left-panel') return sidebarCollapsed ? null : node;
+        if (selector === 'button[aria-controls="app-shell-sidebar"][aria-expanded="false"]') return sidebarCollapsed ? node : null;
+        if (selector === 'main[data-app-shell-main-surface]:not([data-app-shell-active-page="false"] *)') return node;
         return null;
       },
       querySelectorAll() { return []; },
@@ -224,7 +227,7 @@ try {
     getComputedStyle: (element, pseudo) => ({
       display: element === videoNode && !videoVisible ? "none" : "block", visibility: "visible", pointerEvents: "none",
       position: "fixed", top: "0px", right: "0px", bottom: "0px", left: "0px",
-      backgroundColor: pseudo ? `rgba(0, 0, 0, ${maskOpacity})` : mainTint ? "rgba(0, 0, 0, 0.8)" : "rgba(0, 0, 0, 0)",
+      backgroundColor: pseudo ? `rgba(244, 245, 246, ${maskOpacity})` : mainTint ? "rgba(0, 0, 0, 0.8)" : "rgba(0, 0, 0, 0)",
       backgroundImage: maskGradient ? "linear-gradient(black, transparent)" : "none",
     }),
     innerWidth: 1000, innerHeight: 700,
@@ -233,10 +236,13 @@ try {
   assert.equal((await waitForVerifiedSession(rendererSession, 250, fixtureVideoTheme)).pass, false, "Decoded playback alone cannot verify a hidden video layer");
   videoVisible = true;
   assert.equal((await waitForVerifiedSession(rendererSession, 1200, fixtureVideoTheme)).pass, true, "The active native surface and a visible progressing video must verify");
+  sidebarCollapsed = true;
+  assert.equal((await waitForVerifiedSession(rendererSession, 1200, fixtureVideoTheme)).pass, true, "A visible sidebar toggle verifies a collapsed task.");
   homeRoute = true;
   assert.equal((await waitForVerifiedSession(rendererSession, 250, fixtureVideoTheme)).pass, false, "Home must carry its route styles before verification succeeds.");
   homePresent = true;
   assert.equal((await waitForVerifiedSession(rendererSession, 1200, fixtureVideoTheme)).pass, true, "A full-window video Home verifies with its native composer before optional suggestion cards appear.");
+  sidebarCollapsed = false;
   const expectedVideoTheme = { id: "selected-video", video: "selected.mp4", videoKey: "selected-video-key" };
   const rendererState = verificationContext.window.__CODEX_DREAM_SKIN_STATE__;
   rendererState.themeId = "previous-video";
