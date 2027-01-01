@@ -104,8 +104,12 @@ if [ -f "$THEME_DIR/theme.json" ]; then
   [ -n "$THEME_NAME" ] || THEME_NAME="$(read_json_field "$THEME_DIR/theme.json" id)"
 fi
 
-if [ "$DEEP" = "true" ]; then
-  if /usr/bin/curl --noproxy '*' --silent --fail --max-time 1 "http://127.0.0.1:${PORT}/json/version" >/dev/null 2>&1; then
+if [ "$DEEP" = "true" ] && [ "$CODEX_RUNNING" = "true" ] && [[ "$PORT" =~ ^[0-9]{1,5}$ ]]; then
+  if (
+    . "$(cd "$(dirname "$0")" && pwd -P)/common-macos.sh"
+    discover_codex_app
+    verified_cdp_endpoint "$PORT"
+  ); then
     CDP_OK="true"
   fi
 fi

@@ -7,6 +7,10 @@
 | Codex (Xskin) | The shortcut starts the official app with the background connection on its first launch. On macOS, the locked shortcut delegates signature validation, interrupted-operation recovery and startup to the same script. |
 | Official app icon | The macOS LaunchAgent receives a native launch notification. Windows Task Scheduler listens for the official package activation event. An eligible, newly opened ordinary session gets one graceful reopen so the app can establish the background connection. A declined quit leaves the app running. |
 
+On macOS 1.9.17, open Xskin and click **Apply saved background** to start with the existing image or video. If ChatGPT or Codex is already open without a background connection, quit it with ⌘Q and click Apply in Xskin. Pending imports remain available. The in-app panel keeps its existing-session requirement.
+
+If a second ordinary launch wins the macOS handoff, Xskin releases the launch observer promptly so the queued notification can still pass the 15-second freshness check. The watcher starts after connection ownership is verified. A collapsed sidebar is recognized by its native expand button alongside the active main surface.
+
 On Windows, a hidden window with suspended video can finish startup before its first frame decodes. Xskin still verifies the selected artwork, stylesheet and mask. Visible windows retain the first-frame check.
 
 Windows checks for a newly opened renderer promptly during startup and starts verification as soon as the watcher or reapply command hands off the theme. Visible video still has to decode and show playback progress.
